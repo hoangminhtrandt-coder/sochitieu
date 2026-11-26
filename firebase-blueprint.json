@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored privately under their own user document.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address from Google Sign-In."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "Ledger": {
+      "title": "Ledger",
+      "description": "A user-owned expense ledger (e.g., Personal, Work, Family).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the ledger."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional description of the ledger."
+        },
+        "iconName": {
+          "type": "string",
+          "description": "Material icon identifier."
+        },
+        "color": {
+          "type": "integer",
+          "description": "ARGB color value encoded as 64-bit integer."
+        },
+        "defaultLedger": {
+          "type": "boolean",
+          "description": "Whether this is the default ledger."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds used for deterministic Room merge."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "name", "description", "iconName", "color", "defaultLedger", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "User-synced expense or income category.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Category display name."
+        },
+        "iconName": {
+          "type": "string",
+          "description": "Material icon identifier."
+        },
+        "color": {
+          "type": "integer",
+          "description": "ARGB color value."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["EXPENSE", "INCOME"],
+          "description": "Transaction type for this category."
+        },
+        "budgetLimit": {
+          "type": "number",
+          "description": "Optional default monthly budget limit."
+        },
+        "defaultCategory": {
+          "type": "boolean",
+          "description": "Whether this is a seeded default category."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Sort order index."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds for Room conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "name", "iconName", "color", "type", "budgetLimit", "defaultCategory", "sortOrder", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Monthly category spending limit scoped to a ledger.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "ledgerId": {
+          "type": "string",
+          "description": "Target ledger identifier."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Target category identifier."
+        },
+        "categoryName": {
+          "type": "string",
+          "description": "Denormalized category name."
+        },
+        "monthlyLimit": {
+          "type": "number",
+          "description": "Spending limit in VND."
+        },
+        "month": {
+          "type": "integer",
+          "description": "Month number (1-12)."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Calendar year."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds for Room merge."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "ledgerId", "categoryId", "categoryName", "monthlyLimit", "month", "year", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "User expense or income transaction synced per ledger.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "ledgerId": {
+          "type": "string",
+          "description": "Owning ledger identifier."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["EXPENSE", "INCOME"],
+          "description": "Transaction type."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Transaction amount in VND."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Category identifier."
+        },
+        "categoryName": {
+          "type": "string",
+          "description": "Category display name."
+        },
+        "categoryIcon": {
+          "type": "string",
+          "description": "Category icon identifier."
+        },
+        "categoryColor": {
+          "type": "integer",
+          "description": "Category color value."
+        },
+        "date": {
+          "type": "integer",
+          "description": "Transaction date in epoch milliseconds."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Payment wallet label."
+        },
+        "invoiceUri": {
+          "type": "string",
+          "description": "Optional local or cloud invoice reference."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Soft-delete tombstone flag."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds for Room conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "ledgerId", "type", "amount", "categoryId", "categoryName", "categoryIcon", "categoryColor", "date", "note", "wallet", "deleted", "clientUpdatedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private Google-authenticated user profile."
+    },
+    "/users/{userId}/ledgers/{ledgerId}": {
+      "schema": { "$ref": "#/entities/Ledger" },
+      "description": "User expense ledgers synced across devices."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "User categories synced across devices."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/Budget" },
+      "description": "Monthly ledger-scoped budgets synced across devices."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User financial transactions synced across devices."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# Xcode / iOS generated & user-local files
+xcuserdata/
+DerivedData/
+build/
+.DS_Store
+
+# Firebase iOS config downloaded from Firebase Console
+iosApp/GoogleService-Info.plist

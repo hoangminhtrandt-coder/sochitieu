@@ -1,0 +1,112 @@
+name: Cross-Platform CI (Android & iOS)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  android-and-shared:
+    name: Build & Test Android + Shared KMP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Shared & Android unit tests
+        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest --no-daemon
+
+      - name: Assemble Android Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload Android Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+  ios-build:
+    name: Build Shared iOS & Xcode App
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Shared KMP iOS Simulator tests
+        run: ./gradlew :shared:iosSimulatorArm64Test --no-daemon
+
+      - name: Restore GoogleService-Info.plist from GitHub Secret (optional)
+        env:
+          PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -n "$PLIST_B64" ]; then
+            echo "$PLIST_B64" | base64 --decode > iosApp/iosApp/GoogleService-Info.plist
+            echo "Restored iosApp/iosApp/GoogleService-Info.plist from secret."
+          else
+            echo "No GOOGLE_SERVICE_INFO_PLIST_BASE64 secret set; building offline-ready iOS bundle."
+          fi
+
+      - name: Resolve Swift Package dependencies
+        run: xcodebuild -resolvePackageDependencies -project iosApp/iosApp.xcodeproj -scheme iosApp
+
+      - name: Build iOS App (Simulator)
+        run: >
+          xcodebuild
+          -project iosApp/iosApp.xcodeproj
+          -scheme iosApp
+          -destination "generic/platform=iOS Simulator"
+          -configuration Debug
+          CODE_SIGNING_ALLOWED=NO
+          build
+
+      - name: Build Unsigned iOS Device IPA (for Sideloadly / AltStore)
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          rm -rf dist
+          mkdir -p dist/Payload
+          cp -R iosApp/build/Build/Products/Release-iphoneos/iosApp.app dist/Payload/
+          cd dist && zip -qry SoChiTieu-unsigned.ipa Payload
+
+      - name: Upload Unsigned iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-ipa
+          path: dist/SoChiTieu-unsigned.ipa
