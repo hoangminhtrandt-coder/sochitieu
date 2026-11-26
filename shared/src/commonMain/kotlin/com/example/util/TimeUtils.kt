@@ -1,10 +1,10 @@
+@file:OptIn(ExperimentalTime::class)
+
 package com.example.util
 
 import com.example.data.model.TimeFilter
-import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -16,6 +16,9 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 object TimeUtils {
 
@@ -112,7 +115,6 @@ object TimeUtils {
             DayOfWeek.FRIDAY -> 4
             DayOfWeek.SATURDAY -> 5
             DayOfWeek.SUNDAY -> 6
-            else -> 0
         }
         val monday = date.minus(DatePeriod(days = offsetFromMonday))
         val sunday = monday.plus(DatePeriod(days = 6))
@@ -173,7 +175,6 @@ object TimeUtils {
             DayOfWeek.FRIDAY -> "Thứ Sáu"
             DayOfWeek.SATURDAY -> "Thứ Bảy"
             DayOfWeek.SUNDAY -> "Chủ Nhật"
-            else -> ""
         }
         return when {
             isToday(timestamp) -> "Hôm nay ($dayName, $dateStr)"
