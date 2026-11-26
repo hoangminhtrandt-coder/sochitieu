@@ -186,9 +186,9 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
                 for (idx, item) in items.enumerated() {
                     let rowH: CGFloat = 22
                     ensureSpace(rowH) {
-                        drawHeading("\(heading) (tiếp theo)", y: currentY)
+                        self.drawHeading("\(heading) (tiếp theo)", y: currentY)
                         currentY += 20
-                        drawCatHeader(y: currentY)
+                        self.drawCatHeader(y: currentY)
                         currentY += 24
                     }
                     if idx % 2 == 1 {
@@ -318,9 +318,9 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
                     let rowH = max(24, ceil(catRect.height), ceil(noteRect.height)) + 10
 
                     ensureSpace(rowH) {
-                        drawHeading("\(txHeading) (tiếp theo)", y: currentY)
+                        self.drawHeading("\(txHeading) (tiếp theo)", y: currentY)
                         currentY += 20
-                        drawTxHeader(y: currentY)
+                        self.drawTxHeader(y: currentY)
                         currentY += 24
                     }
 
