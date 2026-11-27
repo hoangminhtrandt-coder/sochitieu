@@ -13,7 +13,7 @@ final class SwiftMediaPickerBridge: NSObject, IosMediaPickerDelegate, UIImagePic
                 onError("Thiết bị không hỗ trợ máy ảnh hoặc đang chạy trên Simulator.")
                 return
             }
-            guard let presenter = UIWindowHelper.topViewController() else {
+            guard let _ = UIWindowHelper.topViewController() else {
                 onError("Không thể mở máy ảnh lúc này.")
                 return
             }
@@ -23,13 +23,16 @@ final class SwiftMediaPickerBridge: NSObject, IosMediaPickerDelegate, UIImagePic
             let picker = UIImagePickerController()
             picker.sourceType = .camera
             picker.delegate = self
-            presenter.present(picker, animated: true)
+            UIWindowHelper.presentOnTop(picker) {
+                self.onError?("Không thể mở máy ảnh lúc này.")
+                self.clearCallbacks()
+            }
         }
     }
 
     func launchGallery(onImageSaved: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
         DispatchQueue.main.async {
-            guard let presenter = UIWindowHelper.topViewController() else {
+            guard let _ = UIWindowHelper.topViewController() else {
                 onError("Không thể mở thư viện ảnh lúc này.")
                 return
             }
@@ -41,7 +44,10 @@ final class SwiftMediaPickerBridge: NSObject, IosMediaPickerDelegate, UIImagePic
             config.selectionLimit = 1
             let picker = PHPickerViewController(configuration: config)
             picker.delegate = self
-            presenter.present(picker, animated: true)
+            UIWindowHelper.presentOnTop(picker) {
+                self.onError?("Không thể mở thư viện ảnh lúc này.")
+                self.clearCallbacks()
+            }
         }
     }
 

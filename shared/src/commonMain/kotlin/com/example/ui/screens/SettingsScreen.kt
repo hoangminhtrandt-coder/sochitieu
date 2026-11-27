@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -59,10 +60,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +79,10 @@ import com.example.sync.SyncState
 import com.example.ui.components.AutoScaleText
 import com.example.ui.components.CategoryIconHelper
 import com.example.ui.components.ExportRangeReportSheet
+import com.example.ui.components.KeyboardDoneTrailingButton
 import com.example.ui.components.LedgerManagerSheet
+import com.example.ui.components.dismissKeyboardOnTap
+import com.example.ui.components.rememberKeyboardDismisser
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.viewmodel.FinanceUiState
@@ -920,12 +928,19 @@ fun SettingsScreen(
         var pinInput by remember { mutableStateOf("") }
         var pinConfirm by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf<String?>(null) }
+        val dismissKeyboard = rememberKeyboardDismisser()
+        val focusManager = LocalFocusManager.current
+        var pinFocused by remember { mutableStateOf(false) }
+        var confirmFocused by remember { mutableStateOf(false) }
 
         AlertDialog(
-            onDismissRequest = { showPinDialog = false },
+            onDismissRequest = {
+                dismissKeyboard()
+                showPinDialog = false
+            },
             title = { Text("Thiết Lập Mã PIN 4 Số", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
+                Column(modifier = Modifier.dismissKeyboardOnTap(dismissKeyboard)) {
                     Text(
                         text = "Nhập mã số gồm 4 chữ số để khóa và bảo vệ dữ liệu sổ chi tiêu.",
                         style = MaterialTheme.typography.bodySmall,
@@ -937,9 +952,19 @@ fun SettingsScreen(
                         onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pinInput = it },
                         label = { Text("Nhập mã PIN") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        trailingIcon = { KeyboardDoneTrailingButton(pinFocused, dismissKeyboard) },
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("pin_input_field")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { pinFocused = it.isFocused }
+                            .testTag("pin_input_field")
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
@@ -947,9 +972,19 @@ fun SettingsScreen(
                         onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pinConfirm = it },
                         label = { Text("Xác nhận mã PIN") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { dismissKeyboard() }
+                        ),
+                        trailingIcon = { KeyboardDoneTrailingButton(confirmFocused, dismissKeyboard) },
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("pin_confirm_field")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { confirmFocused = it.isFocused }
+                            .testTag("pin_confirm_field")
                     )
 
                     if (errorMessage != null) {
@@ -961,6 +996,7 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        dismissKeyboard()
                         if (pinInput.length != 4) {
                             errorMessage = "Mã PIN phải gồm đúng 4 chữ số."
                         } else if (pinInput != pinConfirm) {
@@ -979,7 +1015,12 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPinDialog = false }) { Text("Hủy") }
+                TextButton(
+                    onClick = {
+                        dismissKeyboard()
+                        showPinDialog = false
+                    }
+                ) { Text("Hủy") }
             }
         )
     }

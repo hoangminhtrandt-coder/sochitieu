@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -67,10 +68,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +91,10 @@ import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.platform.LocalPlatformServices
 import com.example.platform.rememberMediaPickerController
+import com.example.ui.components.KeyboardDismissBar
+import com.example.ui.components.KeyboardDoneTrailingButton
+import com.example.ui.components.dismissKeyboardOnTap
+import com.example.ui.components.rememberKeyboardDismisser
 import com.example.ui.components.AutoScaleText
 import com.example.ui.components.CategoryIconHelper
 import com.example.ui.theme.EmeraldPrimary
@@ -182,9 +189,15 @@ fun AddEditTransactionSheet(
     )
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
+    val dismissKeyboard = rememberKeyboardDismisser()
+    var amountFocused by remember { mutableStateOf(false) }
+    var noteFocused by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            dismissKeyboard()
+            onDismiss()
+        },
         sheetState = sheetState,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -196,6 +209,7 @@ fun AddEditTransactionSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .dismissKeyboardOnTap(dismissKeyboard)
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState())
         ) {
@@ -230,7 +244,10 @@ fun AddEditTransactionSheet(
                     }
                 }
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        dismissKeyboard()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("close_sheet_button")
@@ -252,7 +269,10 @@ fun AddEditTransactionSheet(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clickable { selectedType = TransactionType.EXPENSE },
+                        .clickable {
+                            dismissKeyboard()
+                            selectedType = TransactionType.EXPENSE
+                        },
                     shape = RoundedCornerShape(12.dp),
                     color = if (selectedType == TransactionType.EXPENSE) ExpenseRed else Color.Transparent,
                     shadowElevation = if (selectedType == TransactionType.EXPENSE) 2.dp else 0.dp
@@ -273,7 +293,10 @@ fun AddEditTransactionSheet(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clickable { selectedType = TransactionType.INCOME },
+                        .clickable {
+                            dismissKeyboard()
+                            selectedType = TransactionType.INCOME
+                        },
                     shape = RoundedCornerShape(12.dp),
                     color = if (selectedType == TransactionType.INCOME) IncomeGreen else Color.Transparent,
                     shadowElevation = if (selectedType == TransactionType.INCOME) 2.dp else 0.dp
@@ -312,9 +335,15 @@ fun AddEditTransactionSheet(
                     fontWeight = FontWeight.Bold,
                     color = if (selectedType == TransactionType.EXPENSE) ExpenseRed else IncomeGreen
                 ),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
+                trailingIcon = { KeyboardDoneTrailingButton(amountFocused, dismissKeyboard) },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { amountFocused = it.isFocused }
                     .testTag("amount_input_field"),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -349,7 +378,10 @@ fun AddEditTransactionSheet(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isSelected) Color(category.color).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                 border = if (isSelected) BorderStroke(2.dp, Color(category.color)) else null,
-                                onClick = { selectedCategory = category }
+                                onClick = {
+                                    dismissKeyboard()
+                                    selectedCategory = category
+                                }
                             ) {
                                 Column(
                                     modifier = Modifier.padding(6.dp),
@@ -400,7 +432,10 @@ fun AddEditTransactionSheet(
                     val isSelected = selectedWallet == wallet
                     FilterChip(
                         selected = isSelected,
-                        onClick = { selectedWallet = wallet },
+                        onClick = {
+                            dismissKeyboard()
+                            selectedWallet = wallet
+                        },
                         label = { Text(wallet, style = MaterialTheme.typography.bodySmall) },
                         shape = RoundedCornerShape(10.dp),
                         colors = FilterChipDefaults.filterChipColors(
@@ -426,7 +461,10 @@ fun AddEditTransactionSheet(
                 )
 
                 TextButton(
-                    onClick = { showDatePickerDialog = true },
+                    onClick = {
+                        dismissKeyboard()
+                        showDatePickerDialog = true
+                    },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.testTag("open_calendar_text_button")
                 ) {
@@ -459,7 +497,10 @@ fun AddEditTransactionSheet(
                 item {
                     FilterChip(
                         selected = isTodaySelected,
-                        onClick = { selectedDate = TimeUtils.currentTimeMillis() },
+                        onClick = {
+                            dismissKeyboard()
+                            selectedDate = TimeUtils.currentTimeMillis()
+                        },
                         label = { Text("Hôm nay", maxLines = 1, softWrap = false) },
                         shape = RoundedCornerShape(10.dp),
                         colors = FilterChipDefaults.filterChipColors(
@@ -472,7 +513,10 @@ fun AddEditTransactionSheet(
                 item {
                     FilterChip(
                         selected = isYesterdaySelected,
-                        onClick = { selectedDate = TimeUtils.yesterdayTimestamp() },
+                        onClick = {
+                            dismissKeyboard()
+                            selectedDate = TimeUtils.yesterdayTimestamp()
+                        },
                         label = { Text("Hôm qua", maxLines = 1, softWrap = false) },
                         shape = RoundedCornerShape(10.dp),
                         colors = FilterChipDefaults.filterChipColors(
@@ -485,7 +529,10 @@ fun AddEditTransactionSheet(
                 item {
                     FilterChip(
                         selected = isCustomDate,
-                        onClick = { showDatePickerDialog = true },
+                        onClick = {
+                            dismissKeyboard()
+                            showDatePickerDialog = true
+                        },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
@@ -515,7 +562,10 @@ fun AddEditTransactionSheet(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showDatePickerDialog = true }
+                    .clickable {
+                        dismissKeyboard()
+                        showDatePickerDialog = true
+                    }
                     .testTag("selected_date_card"),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -588,8 +638,12 @@ fun AddEditTransactionSheet(
                 onValueChange = { noteText = it },
                 placeholder = { Text("Ví dụ: Cơm trưa với bạn bè, Mua sách...") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
+                trailingIcon = { KeyboardDoneTrailingButton(noteFocused, dismissKeyboard) },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { noteFocused = it.isFocused }
                     .testTag("note_input_field"),
                 shape = RoundedCornerShape(12.dp)
             )
@@ -822,7 +876,13 @@ fun AddEditTransactionSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            KeyboardDismissBar(
+                visible = amountFocused || noteFocused,
+                onDismissKeyboard = dismissKeyboard,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -831,6 +891,7 @@ fun AddEditTransactionSheet(
                 if (initialTransaction != null) {
                     OutlinedButton(
                         onClick = {
+                            dismissKeyboard()
                             onDelete(initialTransaction.id)
                             onDismiss()
                         },
@@ -846,6 +907,7 @@ fun AddEditTransactionSheet(
 
                 Button(
                     onClick = {
+                        dismissKeyboard()
                         val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
                         if (parsedAmount > 0) {
                             onSave(

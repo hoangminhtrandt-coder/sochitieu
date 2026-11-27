@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -58,10 +60,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -628,9 +634,16 @@ fun CreateEditLedgerDialog(
     var selectedColor by remember {
         mutableStateOf(ledgerToEdit?.color ?: availableColors.first())
     }
+    val dismissKeyboard = rememberKeyboardDismisser()
+    val focusManager = LocalFocusManager.current
+    var nameFocused by remember { mutableStateOf(false) }
+    var descFocused by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            dismissKeyboard()
+            onDismiss()
+        },
         title = {
             Text(
                 text = if (ledgerToEdit == null) "Tạo Sổ Chi Tiêu Mới" else "Chỉnh Sửa Sổ",
@@ -641,6 +654,7 @@ fun CreateEditLedgerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap(dismissKeyboard)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -658,6 +672,7 @@ fun CreateEditLedgerDialog(
                             FilterChip(
                                 selected = nameText == template.name,
                                 onClick = {
+                                    dismissKeyboard()
                                     nameText = template.name
                                     descriptionText = template.description
                                     selectedIcon = template.iconName
@@ -680,9 +695,15 @@ fun CreateEditLedgerDialog(
                     label = { Text("Tên sổ chi tiêu *") },
                     placeholder = { Text("Ví dụ: Sổ công việc, Sổ du lịch...") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                    ),
+                    trailingIcon = { KeyboardDoneTrailingButton(nameFocused, dismissKeyboard) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { nameFocused = it.isFocused }
                         .testTag("ledger_name_input")
                 )
 
@@ -692,9 +713,13 @@ fun CreateEditLedgerDialog(
                     label = { Text("Mô tả ngắn (không bắt buộc)") },
                     placeholder = { Text("Ví dụ: Chi phí công tác & tiếp khách") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
+                    trailingIcon = { KeyboardDoneTrailingButton(descFocused, dismissKeyboard) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { descFocused = it.isFocused }
                         .testTag("ledger_description_input")
                 )
 
@@ -714,7 +739,10 @@ fun CreateEditLedgerDialog(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { selectedIcon = iconName }
+                                .clickable {
+                                    dismissKeyboard()
+                                    selectedIcon = iconName
+                                }
                                 .then(
                                     if (isSelected) Modifier.border(2.dp, accent, RoundedCornerShape(12.dp))
                                     else Modifier
@@ -749,7 +777,10 @@ fun CreateEditLedgerDialog(
                                 .size(36.dp)
                                 .clip(CircleShape)
                                 .background(Color(col))
-                                .clickable { selectedColor = col }
+                                .clickable {
+                                    dismissKeyboard()
+                                    selectedColor = col
+                                }
                                 .then(
                                     if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, CircleShape)
                                     else Modifier
@@ -762,6 +793,7 @@ fun CreateEditLedgerDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    dismissKeyboard()
                     onSave(
                         ledgerToEdit?.id,
                         nameText.trim(),
@@ -787,7 +819,10 @@ fun CreateEditLedgerDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = {
+                    dismissKeyboard()
+                    onDismiss()
+                },
                 modifier = Modifier.heightIn(min = 44.dp)
             ) {
                 Text("Hủy", maxLines = 1, softWrap = false)

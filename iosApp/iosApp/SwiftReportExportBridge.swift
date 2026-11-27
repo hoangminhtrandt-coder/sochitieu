@@ -180,7 +180,7 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
                     return
                 }
 
-                drawCatHeader(y: currentY)
+                self.drawCatHeader(y: currentY, in: ctx)
                 currentY += 24
 
                 for (idx, item) in items.enumerated() {
@@ -188,7 +188,7 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
                     ensureSpace(rowH) {
                         self.drawHeading("\(heading) (tiếp theo)", y: currentY)
                         currentY += 20
-                        self.drawCatHeader(y: currentY)
+                        self.drawCatHeader(y: currentY, in: ctx)
                         currentY += 24
                     }
                     if idx % 2 == 1 {
@@ -294,7 +294,7 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
                     ]
                 )
             } else {
-                drawTxHeader(y: currentY)
+                self.drawTxHeader(y: currentY, in: ctx)
                 currentY += 24
 
                 for (idx, item) in sortedTransactions.enumerated() {
@@ -320,7 +320,7 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
                     ensureSpace(rowH) {
                         self.drawHeading("\(txHeading) (tiếp theo)", y: currentY)
                         currentY += 20
-                        self.drawTxHeader(y: currentY)
+                        self.drawTxHeader(y: currentY, in: ctx)
                         currentY += 24
                     }
 
@@ -407,12 +407,15 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
             drawFooter(page: pageNum)
         }
 
-        let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        let safeFileName = fileName.replacingOccurrences(of: "/", with: "_")
+        let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent(safeFileName)
         do {
-            try pdfData.write(to: tempUrl)
+            try? FileManager.default.removeItem(at: tempUrl)
+            try pdfData.write(to: tempUrl, options: .atomic)
             presentShareSheet(fileUrl: tempUrl)
             return true
         } catch {
+            IosFeedbackBus.shared.post(message: "Không thể tạo file PDF: \(error.localizedDescription)")
             return false
         }
     }
@@ -424,27 +427,41 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
         fullData.append(bom)
         fullData.append(textData)
 
-        let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        let safeFileName = fileName.replacingOccurrences(of: "/", with: "_")
+        let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent(safeFileName)
         do {
-            try fullData.write(to: tempUrl)
+            try? FileManager.default.removeItem(at: tempUrl)
+            try fullData.write(to: tempUrl, options: .atomic)
             presentShareSheet(fileUrl: tempUrl)
             return true
         } catch {
+            IosFeedbackBus.shared.post(message: "Không thể tạo file Excel/CSV: \(error.localizedDescription)")
             return false
         }
     }
 
     private func presentShareSheet(fileUrl: URL) {
-        DispatchQueue.main.async {
-            guard let presenter = UIWindowHelper.topViewController() else { return }
-            let activityVC = UIActivityViewController(activityItems: [fileUrl], applicationActivities: nil)
-            if let popover = activityVC.popoverPresentationController {
-                popover.sourceView = presenter.view
-                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
-                popover.permittedArrowDirections = []
+        let activityVC = UIActivityViewController(activityItems: [fileUrl], applicationActivities: nil)
+        UIWindowHelper.presentOnTop(
+            activityVC,
+            delay: 0.35,
+            preferBaseWindow: true,
+            configurePopover: { vc, presenter in
+                if let popover = vc.popoverPresentationController {
+                    popover.sourceView = presenter.view
+                    popover.sourceRect = CGRect(
+                        x: presenter.view.bounds.midX,
+                        y: presenter.view.bounds.midY,
+                        width: 0,
+                        height: 0
+                    )
+                    popover.permittedArrowDirections = []
+                }
+            },
+            onFailure: {
+                IosFeedbackBus.shared.post(message: "Không thể mở bảng chia sẻ tệp trên iOS.")
             }
-            presenter.present(activityVC, animated: true)
-        }
+        )
     }
 
     private func drawHeading(_ text: String, y: CGFloat) {
@@ -454,9 +471,9 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
         )
     }
 
-    private func drawCatHeader(y: CGFloat) {
+    private func drawCatHeader(y: CGFloat, in ctx: UIGraphicsPDFRendererContext) {
         UIColor(red: 226/255, green: 232/255, blue: 240/255, alpha: 1).setFill()
-        UIGraphicsGetCurrentContext()?.fill(CGRect(x: marginX, y: y, width: contentWidth, height: 22))
+        ctx.fill(CGRect(x: marginX, y: y, width: contentWidth, height: 22))
         let attrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.boldSystemFont(ofSize: 9.5),
             .foregroundColor: UIColor(red: 51/255, green: 65/255, blue: 85/255, alpha: 1)
@@ -471,9 +488,9 @@ final class SwiftReportExportBridge: NSObject, IosReportExportDelegate {
         "Tỷ lệ".draw(in: CGRect(x: marginX + 470, y: y + 5, width: 55, height: 14), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 9.5), .foregroundColor: UIColor(red: 51/255, green: 65/255, blue: 85/255, alpha: 1), .paragraphStyle: rightStyle])
     }
 
-    private func drawTxHeader(y: CGFloat) {
+    private func drawTxHeader(y: CGFloat, in ctx: UIGraphicsPDFRendererContext) {
         UIColor(red: 226/255, green: 232/255, blue: 240/255, alpha: 1).setFill()
-        UIGraphicsGetCurrentContext()?.fill(CGRect(x: marginX, y: y, width: contentWidth, height: 22))
+        ctx.fill(CGRect(x: marginX, y: y, width: contentWidth, height: 22))
         let attrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.boldSystemFont(ofSize: 9.5),
             .foregroundColor: UIColor(red: 51/255, green: 65/255, blue: 85/255, alpha: 1)

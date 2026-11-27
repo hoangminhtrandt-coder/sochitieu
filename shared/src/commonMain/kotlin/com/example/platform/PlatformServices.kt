@@ -87,6 +87,7 @@ interface PlatformServices {
     val messageFeedback: MessageFeedback
     val authGateway: com.example.sync.AuthGateway
     val cloudSyncRemoteStore: com.example.sync.CloudSyncRemoteStore
+    fun hideSystemKeyboard() {}
 }
 
 val LocalPlatformServices = staticCompositionLocalOf<PlatformServices> {

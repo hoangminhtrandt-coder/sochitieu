@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSNumber
+import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSUserDefaults
+import platform.UIKit.UIApplication
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -437,4 +439,14 @@ class IosPlatformServices : PlatformServices {
     override val messageFeedback: MessageFeedback = IosMessageFeedback()
     override val authGateway: AuthGateway = IosAuthGateway()
     override val cloudSyncRemoteStore: CloudSyncRemoteStore = IosFirestoreRemoteStore()
+
+    @OptIn(ExperimentalForeignApi::class)
+    override fun hideSystemKeyboard() {
+        UIApplication.sharedApplication.sendAction(
+            action = NSSelectorFromString("resignFirstResponder"),
+            to = null,
+            from = null,
+            forEvent = null
+        )
+    }
 }

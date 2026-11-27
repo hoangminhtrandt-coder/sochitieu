@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -52,10 +53,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,8 +73,11 @@ import com.example.data.model.TransactionType
 import com.example.ui.components.AutoScaleText
 import com.example.ui.components.BudgetItemCard
 import com.example.ui.components.CategoryIconHelper
+import com.example.ui.components.KeyboardDoneTrailingButton
 import com.example.ui.components.LedgerManagerSheet
 import com.example.ui.components.LedgerSwitcherBadge
+import com.example.ui.components.dismissKeyboardOnTap
+import com.example.ui.components.rememberKeyboardDismisser
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
@@ -583,9 +591,14 @@ fun BudgetEditDialog(
     }
 
     val presetAmounts = listOf(1000000L, 2000000L, 3000000L, 5000000L, 10000000L)
+    val dismissKeyboard = rememberKeyboardDismisser()
+    var limitFocused by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            dismissKeyboard()
+            onDismiss()
+        },
         title = {
             Text(
                 text = if (existingBudget == null) "Thêm Ngân Sách Danh Mục" else "Sửa Ngân Sách ${existingBudget.categoryName}",
@@ -593,7 +606,11 @@ fun BudgetEditDialog(
             )
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dismissKeyboardOnTap(dismissKeyboard)
+            ) {
                 if (existingBudget == null) {
                     Text(
                         text = "Chọn danh mục:",
@@ -610,7 +627,10 @@ fun BudgetEditDialog(
                             val isSelected = selectedCatId == cat.id
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { selectedCatId = cat.id },
+                                onClick = {
+                                    dismissKeyboard()
+                                    selectedCatId = cat.id
+                                },
                                 label = { Text(cat.name, style = MaterialTheme.typography.bodySmall) },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = FilterChipDefaults.filterChipColors(
@@ -634,10 +654,16 @@ fun BudgetEditDialog(
                     onValueChange = { input -> limitText = input.filter { it.isDigit() } },
                     placeholder = { Text("3000000") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
+                    trailingIcon = { KeyboardDoneTrailingButton(limitFocused, dismissKeyboard) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { limitFocused = it.isFocused }
                         .testTag("budget_amount_input")
                 )
 
@@ -657,7 +683,10 @@ fun BudgetEditDialog(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            onClick = { limitText = preset.toString() }
+                            onClick = {
+                                dismissKeyboard()
+                                limitText = preset.toString()
+                            }
                         ) {
                             Text(
                                 text = TimeUtils.formatVnd(preset.toDouble()),
@@ -674,6 +703,7 @@ fun BudgetEditDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    dismissKeyboard()
                     val parsed = limitText.toDoubleOrNull() ?: 0.0
                     if (parsed > 0) {
                         onSave(selectedCat.id, selectedCat.name, parsed)
@@ -691,13 +721,21 @@ fun BudgetEditDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (existingBudget != null) {
                     TextButton(
-                        onClick = { onDelete(existingBudget.budgetId) },
+                        onClick = {
+                            dismissKeyboard()
+                            onDelete(existingBudget.budgetId)
+                        },
                         colors = ButtonDefaults.textButtonColors(contentColor = ExpenseRed)
                     ) {
                         Text("Xóa")
                     }
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = {
+                        dismissKeyboard()
+                        onDismiss()
+                    }
+                ) {
                     Text("Hủy")
                 }
             }
@@ -746,9 +784,16 @@ fun CreateOrEditCategoryDialog(
     var selectedColor by remember {
         mutableStateOf(categoryToEdit?.color ?: availableColors.first())
     }
+    val dismissKeyboard = rememberKeyboardDismisser()
+    val focusManager = LocalFocusManager.current
+    var nameFocused by remember { mutableStateOf(false) }
+    var budgetFocused by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            dismissKeyboard()
+            onDismiss()
+        },
         title = {
             Text(
                 text = if (categoryToEdit == null) "Tạo Danh Mục Ngân Sách" else "Sửa Danh Mục: ${categoryToEdit.name}",
@@ -759,6 +804,7 @@ fun CreateOrEditCategoryDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap(dismissKeyboard)
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -773,9 +819,18 @@ fun CreateOrEditCategoryDialog(
                     onValueChange = { nameText = it },
                     placeholder = { Text("Ví dụ: Nuôi thú cưng, Cà phê...") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = if (selectedType == TransactionType.EXPENSE) ImeAction.Next else ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                        onDone = { dismissKeyboard() }
+                    ),
+                    trailingIcon = { KeyboardDoneTrailingButton(nameFocused, dismissKeyboard) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { nameFocused = it.isFocused }
                         .testTag("custom_category_name_input")
                 )
 
@@ -795,7 +850,10 @@ fun CreateOrEditCategoryDialog(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp)
-                            .clickable { selectedType = TransactionType.EXPENSE },
+                            .clickable {
+                                dismissKeyboard()
+                                selectedType = TransactionType.EXPENSE
+                            },
                         shape = RoundedCornerShape(9.dp),
                         color = if (selectedType == TransactionType.EXPENSE) ExpenseRed else Color.Transparent
                     ) {
@@ -815,7 +873,10 @@ fun CreateOrEditCategoryDialog(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp)
-                            .clickable { selectedType = TransactionType.INCOME },
+                            .clickable {
+                                dismissKeyboard()
+                                selectedType = TransactionType.INCOME
+                            },
                         shape = RoundedCornerShape(9.dp),
                         color = if (selectedType == TransactionType.INCOME) IncomeGreen else Color.Transparent
                     ) {
@@ -843,10 +904,16 @@ fun CreateOrEditCategoryDialog(
                         onValueChange = { input -> budgetText = input.filter { it.isDigit() } },
                         placeholder = { Text("0 (Không bắt buộc)") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
+                        trailingIcon = { KeyboardDoneTrailingButton(budgetFocused, dismissKeyboard) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { budgetFocused = it.isFocused }
                             .testTag("custom_category_budget_input")
                     )
                 }
@@ -866,7 +933,10 @@ fun CreateOrEditCategoryDialog(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedIcon = iconName }
+                                .clickable {
+                                    dismissKeyboard()
+                                    selectedIcon = iconName
+                                }
                                 .then(
                                     if (isSelected) Modifier.border(2.dp, EmeraldPrimary, RoundedCornerShape(10.dp))
                                     else Modifier
@@ -901,7 +971,10 @@ fun CreateOrEditCategoryDialog(
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .background(Color(col))
-                                .clickable { selectedColor = col }
+                                .clickable {
+                                    dismissKeyboard()
+                                    selectedColor = col
+                                }
                                 .then(
                                     if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, CircleShape)
                                     else Modifier
@@ -914,6 +987,7 @@ fun CreateOrEditCategoryDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    dismissKeyboard()
                     val limit = budgetText.toDoubleOrNull() ?: 0.0
                     onSave(
                         categoryToEdit?.id,
@@ -938,7 +1012,10 @@ fun CreateOrEditCategoryDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (categoryToEdit != null && !categoryToEdit.isDefault && onDelete != null) {
                     TextButton(
-                        onClick = { onDelete(categoryToEdit.id) },
+                        onClick = {
+                            dismissKeyboard()
+                            onDelete(categoryToEdit.id)
+                        },
                         colors = ButtonDefaults.textButtonColors(contentColor = ExpenseRed),
                         modifier = Modifier
                             .heightIn(min = 44.dp)
@@ -948,7 +1025,10 @@ fun CreateOrEditCategoryDialog(
                     }
                 }
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        dismissKeyboard()
+                        onDismiss()
+                    },
                     modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                     Text("Hủy", maxLines = 1, softWrap = false)

@@ -484,8 +484,8 @@ fun ExportRangeReportSheet(
                 Button(
                     onClick = {
                         val (s, e) = normalizedRange
-                        onExportPdf(s, e)
                         onDismiss()
+                        onExportPdf(s, e)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed),
                     shape = RoundedCornerShape(14.dp),
@@ -513,8 +513,8 @@ fun ExportRangeReportSheet(
                 Button(
                     onClick = {
                         val (s, e) = normalizedRange
-                        onExportExcel(s, e)
                         onDismiss()
+                        onExportExcel(s, e)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(14.dp),
