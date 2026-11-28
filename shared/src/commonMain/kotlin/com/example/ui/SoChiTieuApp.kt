@@ -50,6 +50,7 @@ import com.example.data.model.TransactionType
 import com.example.data.repository.FinanceRepository
 import com.example.platform.LocalPlatformServices
 import com.example.platform.PlatformServices
+import com.example.sync.AuthUser
 import com.example.ui.components.rememberKeyboardDismisser
 import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AnalyticsScreen
@@ -98,9 +99,16 @@ fun AppNavigation(
 ) {
     val currentUser by platformServices.authGateway.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = platformServices.authGateway.currentUser)
+    var fallbackAuthUser by remember { mutableStateOf<AuthUser?>(null) }
     val dismissKeyboard = rememberKeyboardDismisser()
 
-    val user = currentUser
+    LaunchedEffect(currentUser) {
+        if (currentUser != null) {
+            fallbackAuthUser = null
+        }
+    }
+
+    val user = currentUser ?: fallbackAuthUser
     LaunchedEffect(user) {
         if (user == null) {
             dismissKeyboard()
@@ -111,7 +119,7 @@ fun AppNavigation(
         Box(modifier = Modifier.fillMaxSize()) {
             AuthScreen(
                 onAuthSuccess = {
-                    // authStateFlow drives reactive transition to authenticated session
+                    fallbackAuthUser = platformServices.authGateway.currentUser
                 }
             )
             SnackbarHost(
@@ -131,7 +139,8 @@ fun AppNavigation(
             )
             MainAppContainer(
                 viewModel = viewModel,
-                snackbarHostState = snackbarHostState
+                snackbarHostState = snackbarHostState,
+                onAfterSignOut = { fallbackAuthUser = null }
             )
         }
     }
@@ -140,7 +149,8 @@ fun AppNavigation(
 @Composable
 fun MainAppContainer(
     viewModel: FinanceViewModel,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onAfterSignOut: () -> Unit = {}
 ) {
     val platformServices = LocalPlatformServices.current
     val scope = rememberCoroutineScope()
@@ -161,6 +171,7 @@ fun MainAppContainer(
         scope.launch {
             viewModel.detachCloudListeners()
             platformServices.authGateway.signOut()
+            onAfterSignOut()
         }
     }
 
