@@ -47,6 +47,12 @@ interface BudgetDao {
     @Query("DELETE FROM category_budgets WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("DELETE FROM category_budgets WHERE categoryId = :categoryId")
+    suspend fun deleteBudgetsByCategory(categoryId: String)
+
+    @Query("DELETE FROM category_budgets WHERE ledgerId = :ledgerId AND categoryId = :categoryId AND month = :month AND year = :year")
+    suspend fun deleteBudgetByCategoryInLedger(ledgerId: String, categoryId: String, month: Int, year: Int)
+
     @Query("DELETE FROM category_budgets WHERE ledgerId = :ledgerId")
     suspend fun deleteBudgetsByLedger(ledgerId: String)
 

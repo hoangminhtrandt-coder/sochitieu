@@ -27,7 +27,7 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .ignoresSafeArea(.keyboard)
+                .ignoresSafeArea(.all)
                 .onOpenURL { url in
                     GIDSignIn.sharedInstance.handle(url)
                 }

@@ -167,6 +167,19 @@ class FinanceRepository(
         budgetDao.deleteById(id)
     }
 
+    suspend fun deleteBudgetByCategoryInLedger(
+        ledgerId: String,
+        categoryId: String,
+        month: Int,
+        year: Int
+    ) {
+        budgetDao.deleteBudgetByCategoryInLedger(ledgerId, categoryId, month, year)
+    }
+
+    suspend fun deleteBudgetsByCategory(categoryId: String) {
+        budgetDao.deleteBudgetsByCategory(categoryId)
+    }
+
     suspend fun getAllTransactionsSnapshot(): List<TransactionEntity> {
         return transactionDao.getAllTransactionsSnapshot()
     }

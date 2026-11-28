@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -124,7 +125,9 @@ fun AppNavigation(
             )
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .navigationBarsPadding()
             )
         }
     } else {

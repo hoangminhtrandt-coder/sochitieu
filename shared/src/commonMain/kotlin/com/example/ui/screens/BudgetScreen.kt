@@ -97,6 +97,7 @@ fun BudgetScreen(
 ) {
     var showBudgetDialog by remember { mutableStateOf(false) }
     var selectedBudgetForEdit by remember { mutableStateOf<BudgetProgress?>(null) }
+    var budgetToDeleteConfirm by remember { mutableStateOf<BudgetProgress?>(null) }
     var showCategoryDialog by remember { mutableStateOf(false) }
     var selectedCategoryForEdit by remember { mutableStateOf<CategoryEntity?>(null) }
     var showLedgerManagerSheet by remember { mutableStateOf(false) }
@@ -489,6 +490,9 @@ fun BudgetScreen(
                         onEditClick = {
                             selectedBudgetForEdit = item
                             showBudgetDialog = true
+                        },
+                        onDeleteClick = {
+                            budgetToDeleteConfirm = item
                         }
                     )
                 }
@@ -504,17 +508,56 @@ fun BudgetScreen(
         BudgetEditDialog(
             existingBudget = selectedBudgetForEdit,
             availableCategories = uiState.expenseCategories,
-            onDismiss = { showBudgetDialog = false },
+            onDismiss = {
+                showBudgetDialog = false
+                selectedBudgetForEdit = null
+            },
             onSave = { categoryId, categoryName, limit ->
                 viewModel.saveCategoryBudget(categoryId, categoryName, limit)
-                viewModel.updateCategoryBudget(categoryId, limit)
                 showBudgetDialog = false
+                selectedBudgetForEdit = null
             },
-            onDelete = { budgetId ->
-                if (budgetId > 0) {
-                    viewModel.deleteBudget(budgetId)
-                }
+            onDelete = { budgetId, categoryId ->
+                viewModel.deleteBudget(budgetId, categoryId)
                 showBudgetDialog = false
+                selectedBudgetForEdit = null
+            }
+        )
+    }
+
+    budgetToDeleteConfirm?.let { target ->
+        AlertDialog(
+            onDismissRequest = { budgetToDeleteConfirm = null },
+            title = {
+                Text(
+                    text = "Xóa ngân sách danh mục?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Bạn có chắc muốn xóa hạn mức chi tiêu cho danh mục \"${target.categoryName}\" (${TimeUtils.formatVnd(target.limit)}) không? Các giao dịch đã lưu sẽ không bị xóa."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteBudget(target.budgetId, target.categoryId)
+                        budgetToDeleteConfirm = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("confirm_delete_budget_button")
+                ) {
+                    Text("Xóa")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { budgetToDeleteConfirm = null }
+                ) {
+                    Text("Hủy")
+                }
             }
         )
     }
@@ -567,7 +610,7 @@ fun BudgetEditDialog(
     availableCategories: List<CategoryEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (categoryId: String, categoryName: String, limit: Double) -> Unit,
-    onDelete: (budgetId: Long) -> Unit
+    onDelete: (budgetId: Long, categoryId: String) -> Unit
 ) {
     val categoriesList = if (availableCategories.isNotEmpty()) {
         availableCategories
@@ -741,17 +784,21 @@ fun BudgetEditDialog(
                 if (existingBudget != null) {
                     TextButton(
                         onClick = {
-                            dismissAndRun { onDelete(existingBudget.budgetId) }
+                            dismissAndRun { onDelete(existingBudget.budgetId, existingBudget.categoryId) }
                         },
-                        colors = ButtonDefaults.textButtonColors(contentColor = ExpenseRed)
+                        colors = ButtonDefaults.textButtonColors(contentColor = ExpenseRed),
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .testTag("delete_budget_dialog_button")
                     ) {
-                        Text("Xóa")
+                        Text("Xóa", maxLines = 1, softWrap = false)
                     }
                 }
                 TextButton(
-                    onClick = { dismissAndRun(onDismiss) }
+                    onClick = { dismissAndRun(onDismiss) },
+                    modifier = Modifier.heightIn(min = 44.dp)
                 ) {
-                    Text("Hủy")
+                    Text("Hủy", maxLines = 1, softWrap = false)
                 }
             }
         }

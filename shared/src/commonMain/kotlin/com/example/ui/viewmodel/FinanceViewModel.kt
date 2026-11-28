@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.data.model.BudgetProgress
+import com.example.data.model.CategoryBudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryStat
 import com.example.data.model.DefaultCategories
@@ -22,6 +23,7 @@ import com.example.security.SecurityPreferences
 import com.example.sync.AuthGateway
 import com.example.sync.CloudSyncManager
 import com.example.sync.SyncState
+import com.example.sync.budgetDocumentId
 import com.example.util.TimeUtils
 import com.example.util.randomUuid
 import kotlinx.coroutines.CancellationException
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.reflect.KClass
 
 data class FinanceUiState(
@@ -105,6 +109,10 @@ class FinanceViewModel(
 
     private var syncJob: Job? = null
     private val realtimeJobs = mutableListOf<Job>()
+    private val pendingDeletedCategoryIds = mutableSetOf<String>()
+    private val pendingDeletedBudgetDocIds = mutableSetOf<String>()
+    private val categoryMutationMutex = Mutex()
+    private val budgetMutationMutex = Mutex()
 
     private val currentMonth = TimeUtils.currentMonth()
     private val currentYear = TimeUtils.currentYear()
@@ -381,8 +389,13 @@ class FinanceViewModel(
                     _syncState.value = SyncState.Error(error.message ?: "Lỗi đồng bộ danh mục")
                 }
                 .collect { remoteCategories ->
-                    if (remoteCategories.isNotEmpty()) {
-                        repository.mergeRemoteCategories(remoteCategories)
+                    categoryMutationMutex.withLock {
+                        val filtered = remoteCategories.filter { it.id !in pendingDeletedCategoryIds }
+                        if (filtered.isNotEmpty()) {
+                            repository.mergeRemoteCategories(filtered)
+                        }
+                        val remoteIds = remoteCategories.map { it.id }.toSet()
+                        pendingDeletedCategoryIds.retainAll(remoteIds)
                     }
                 }
         }
@@ -395,8 +408,17 @@ class FinanceViewModel(
                     _syncState.value = SyncState.Error(error.message ?: "Lỗi đồng bộ ngân sách")
                 }
                 .collect { remoteBudgets ->
-                    if (remoteBudgets.isNotEmpty()) {
-                        repository.mergeRemoteBudgets(remoteBudgets)
+                    budgetMutationMutex.withLock {
+                        val filtered = remoteBudgets.filter {
+                            budgetDocumentId(it.ledgerId, it.categoryId, it.month, it.year) !in pendingDeletedBudgetDocIds
+                        }
+                        if (filtered.isNotEmpty()) {
+                            repository.mergeRemoteBudgets(filtered)
+                        }
+                        val remoteDocIds = remoteBudgets.map {
+                            budgetDocumentId(it.ledgerId, it.categoryId, it.month, it.year)
+                        }.toSet()
+                        pendingDeletedBudgetDocIds.retainAll(remoteDocIds)
                     }
                 }
         }
@@ -589,16 +611,21 @@ class FinanceViewModel(
     fun saveCategoryBudget(categoryId: String, categoryName: String, limit: Double) {
         viewModelScope.launch {
             val activeLedgerId = uiState.value.activeLedgerId
-            repository.setBudget(
-                categoryId = categoryId,
-                categoryName = categoryName,
-                limit = limit,
-                month = currentMonth,
-                year = currentYear,
-                ledgerId = activeLedgerId
-            )
-            val saved = repository.getAllBudgetsSnapshot().firstOrNull {
-                it.ledgerId == activeLedgerId && it.categoryId == categoryId && it.month == currentMonth && it.year == currentYear
+            val saved = budgetMutationMutex.withLock {
+                pendingDeletedBudgetDocIds.remove(
+                    budgetDocumentId(activeLedgerId, categoryId, currentMonth, currentYear)
+                )
+                repository.setBudget(
+                    categoryId = categoryId,
+                    categoryName = categoryName,
+                    limit = limit,
+                    month = currentMonth,
+                    year = currentYear,
+                    ledgerId = activeLedgerId
+                )
+                repository.getAllBudgetsSnapshot().firstOrNull {
+                    it.ledgerId == activeLedgerId && it.categoryId == categoryId && it.month == currentMonth && it.year == currentYear
+                }
             }
             if (saved != null) {
                 cloudSyncManager.pushBudget(currentUserId, saved)
@@ -607,11 +634,92 @@ class FinanceViewModel(
         }
     }
 
-    fun deleteBudget(id: Long) {
+    fun deleteBudget(id: Long, categoryId: String = "") {
         viewModelScope.launch {
-            val target = repository.getAllBudgetsSnapshot().firstOrNull { it.id == id }
-            repository.deleteBudget(id)
-            if (target != null) {
+            val activeLedgerId = uiState.value.activeLedgerId
+            val (matchingBudgets, resolvedCategoryId, remainingForCategory) = budgetMutationMutex.withLock {
+                val allBudgets = repository.getAllBudgetsSnapshot()
+                val matching = when {
+                    id > 0 -> allBudgets.filter {
+                        it.id == id || (
+                            categoryId.isNotBlank() &&
+                                it.ledgerId == activeLedgerId &&
+                                it.categoryId == categoryId &&
+                                it.month == currentMonth &&
+                                it.year == currentYear
+                            )
+                    }
+                    categoryId.isNotBlank() -> allBudgets.filter {
+                        it.ledgerId == activeLedgerId &&
+                            it.categoryId == categoryId &&
+                            it.month == currentMonth &&
+                            it.year == currentYear
+                    }
+                    else -> emptyList()
+                }
+                val resolvedCatId = categoryId.ifBlank {
+                    matching.firstOrNull()?.categoryId.orEmpty()
+                }
+                val targetDocIds = buildSet {
+                    matching.forEach {
+                        add(budgetDocumentId(it.ledgerId, it.categoryId, it.month, it.year))
+                    }
+                    if (resolvedCatId.isNotBlank()) {
+                        add(budgetDocumentId(activeLedgerId, resolvedCatId, currentMonth, currentYear))
+                    }
+                }
+                pendingDeletedBudgetDocIds.addAll(targetDocIds)
+
+                if (id > 0) {
+                    repository.deleteBudget(id)
+                }
+                if (resolvedCatId.isNotBlank()) {
+                    repository.deleteBudgetByCategoryInLedger(
+                        ledgerId = activeLedgerId,
+                        categoryId = resolvedCatId,
+                        month = currentMonth,
+                        year = currentYear
+                    )
+                }
+                val remaining = resolvedCatId.isNotBlank() && repository.getAllBudgetsSnapshot()
+                    .any { it.categoryId == resolvedCatId }
+                Triple(matching, resolvedCatId, remaining)
+            }
+
+            if (resolvedCategoryId.isNotBlank()) {
+                val categoryToUpdate = categoryMutationMutex.withLock {
+                    val category = repository.getCategoryById(resolvedCategoryId)
+                    if (category != null && category.budgetLimit > 0 &&
+                        (activeLedgerId == DefaultLedgers.DEFAULT_LEDGER_ID || !remainingForCategory)
+                    ) {
+                        repository.updateCategoryBudgetLimit(resolvedCategoryId, 0.0)
+                        category.copy(budgetLimit = 0.0)
+                    } else {
+                        null
+                    }
+                }
+                if (categoryToUpdate != null) {
+                    cloudSyncManager.pushCategory(currentUserId, categoryToUpdate)
+                }
+            }
+
+            val remoteTargets = if (matchingBudgets.isNotEmpty()) {
+                matchingBudgets
+            } else if (resolvedCategoryId.isNotBlank()) {
+                listOf(
+                    CategoryBudgetEntity(
+                        ledgerId = activeLedgerId,
+                        categoryId = resolvedCategoryId,
+                        categoryName = "",
+                        monthlyLimit = 0.0,
+                        month = currentMonth,
+                        year = currentYear
+                    )
+                )
+            } else {
+                emptyList()
+            }
+            for (target in remoteTargets) {
                 cloudSyncManager.deleteBudgetRemote(currentUserId, target)
                     .onSuccess { _lastSyncTime.value = cloudSyncManager.getLastSyncTime(currentUserId) }
             }
@@ -629,31 +737,38 @@ class FinanceViewModel(
         viewModelScope.launch {
             val now = TimeUtils.currentTimeMillis()
             val catId = id ?: "custom_$now"
-            val existing = repository.getCategoryById(catId)
-            val entity = CategoryEntity(
-                id = catId,
-                name = name.trim(),
-                type = type,
-                iconName = iconName,
-                color = color,
-                budgetLimit = budgetLimit,
-                isDefault = existing?.isDefault ?: false,
-                createdAt = existing?.createdAt ?: now
-            )
-            repository.saveCategory(entity)
+            val entity = categoryMutationMutex.withLock {
+                pendingDeletedCategoryIds.remove(catId)
+                val existing = repository.getCategoryById(catId)
+                CategoryEntity(
+                    id = catId,
+                    name = name.trim(),
+                    type = type,
+                    iconName = iconName,
+                    color = color,
+                    budgetLimit = budgetLimit,
+                    isDefault = existing?.isDefault ?: false,
+                    createdAt = existing?.createdAt ?: now
+                ).also { repository.saveCategory(it) }
+            }
             cloudSyncManager.pushCategory(currentUserId, entity)
             if (type == TransactionType.EXPENSE && budgetLimit > 0) {
                 val activeLedgerId = uiState.value.activeLedgerId
-                repository.setBudget(
-                    categoryId = catId,
-                    categoryName = name.trim(),
-                    limit = budgetLimit,
-                    month = currentMonth,
-                    year = currentYear,
-                    ledgerId = activeLedgerId
-                )
-                val savedBudget = repository.getAllBudgetsSnapshot().firstOrNull {
-                    it.ledgerId == activeLedgerId && it.categoryId == catId && it.month == currentMonth && it.year == currentYear
+                val savedBudget = budgetMutationMutex.withLock {
+                    pendingDeletedBudgetDocIds.remove(
+                        budgetDocumentId(activeLedgerId, catId, currentMonth, currentYear)
+                    )
+                    repository.setBudget(
+                        categoryId = catId,
+                        categoryName = name.trim(),
+                        limit = budgetLimit,
+                        month = currentMonth,
+                        year = currentYear,
+                        ledgerId = activeLedgerId
+                    )
+                    repository.getAllBudgetsSnapshot().firstOrNull {
+                        it.ledgerId == activeLedgerId && it.categoryId == catId && it.month == currentMonth && it.year == currentYear
+                    }
                 }
                 if (savedBudget != null) {
                     cloudSyncManager.pushBudget(currentUserId, savedBudget)
@@ -665,7 +780,21 @@ class FinanceViewModel(
 
     fun deleteCategory(categoryId: String) {
         viewModelScope.launch {
-            repository.deleteCategoryById(categoryId)
+            val associatedBudgets = budgetMutationMutex.withLock {
+                val budgets = repository.getAllBudgetsSnapshot().filter { it.categoryId == categoryId }
+                budgets.forEach {
+                    pendingDeletedBudgetDocIds.add(budgetDocumentId(it.ledgerId, it.categoryId, it.month, it.year))
+                }
+                repository.deleteBudgetsByCategory(categoryId)
+                budgets
+            }
+            categoryMutationMutex.withLock {
+                pendingDeletedCategoryIds.add(categoryId)
+                repository.deleteCategoryById(categoryId)
+            }
+            for (budget in associatedBudgets) {
+                cloudSyncManager.deleteBudgetRemote(currentUserId, budget)
+            }
             cloudSyncManager.deleteCategoryRemote(currentUserId, categoryId)
                 .onSuccess { _lastSyncTime.value = cloudSyncManager.getLastSyncTime(currentUserId) }
         }
@@ -673,21 +802,28 @@ class FinanceViewModel(
 
     fun updateCategoryBudget(categoryId: String, budgetLimit: Double) {
         viewModelScope.launch {
-            repository.updateCategoryBudgetLimit(categoryId, budgetLimit)
-            val cat = repository.getCategoryById(categoryId)
+            val cat = categoryMutationMutex.withLock {
+                repository.updateCategoryBudgetLimit(categoryId, budgetLimit)
+                repository.getCategoryById(categoryId)
+            }
             if (cat != null) {
                 cloudSyncManager.pushCategory(currentUserId, cat)
                 val activeLedgerId = uiState.value.activeLedgerId
-                repository.setBudget(
-                    categoryId = categoryId,
-                    categoryName = cat.name,
-                    limit = budgetLimit,
-                    month = currentMonth,
-                    year = currentYear,
-                    ledgerId = activeLedgerId
-                )
-                val savedBudget = repository.getAllBudgetsSnapshot().firstOrNull {
-                    it.ledgerId == activeLedgerId && it.categoryId == categoryId && it.month == currentMonth && it.year == currentYear
+                val savedBudget = budgetMutationMutex.withLock {
+                    pendingDeletedBudgetDocIds.remove(
+                        budgetDocumentId(activeLedgerId, categoryId, currentMonth, currentYear)
+                    )
+                    repository.setBudget(
+                        categoryId = categoryId,
+                        categoryName = cat.name,
+                        limit = budgetLimit,
+                        month = currentMonth,
+                        year = currentYear,
+                        ledgerId = activeLedgerId
+                    )
+                    repository.getAllBudgetsSnapshot().firstOrNull {
+                        it.ledgerId == activeLedgerId && it.categoryId == categoryId && it.month == currentMonth && it.year == currentYear
+                    }
                 }
                 if (savedBudget != null) {
                     cloudSyncManager.pushBudget(currentUserId, savedBudget)
