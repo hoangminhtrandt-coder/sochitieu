@@ -27,6 +27,11 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIApplication
+import platform.UIKit.UIWindow
+import platform.UIKit.UIWindowScene
+import platform.UIKit.endEditing
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -442,11 +447,25 @@ class IosPlatformServices : PlatformServices {
 
     @OptIn(ExperimentalForeignApi::class)
     override fun hideSystemKeyboard() {
-        UIApplication.sharedApplication.sendAction(
-            action = NSSelectorFromString("resignFirstResponder"),
-            to = null,
-            from = null,
-            forEvent = null
-        )
+        val resignAll = {
+            val app = UIApplication.sharedApplication
+            app.connectedScenes.forEach { scene ->
+                val windowScene = scene as? UIWindowScene
+                windowScene?.windows?.forEach { win ->
+                    (win as? UIWindow)?.endEditing(true)
+                }
+            }
+            app.keyWindow?.endEditing(true)
+            app.sendAction(
+                action = NSSelectorFromString("resignFirstResponder"),
+                to = null,
+                from = null,
+                forEvent = null
+            )
+        }
+        resignAll()
+        dispatch_async(dispatch_get_main_queue()) {
+            resignAll()
+        }
     }
 }

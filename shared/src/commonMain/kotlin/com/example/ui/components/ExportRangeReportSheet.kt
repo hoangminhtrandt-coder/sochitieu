@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -91,6 +92,13 @@ fun ExportRangeReportSheet(
 
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
+    val dismissKeyboard = rememberKeyboardDismisser()
+
+    LaunchedEffect(showStartDatePicker, showEndDatePicker) {
+        if (showStartDatePicker || showEndDatePicker) {
+            dismissKeyboard()
+        }
+    }
 
     val normalizedRange by remember(startDate, endDate) {
         derivedStateOf { TimeUtils.normalizeRange(startDate, endDate) }
@@ -548,10 +556,14 @@ fun ExportRangeReportSheet(
         )
 
         DatePickerDialog(
-            onDismissRequest = { showStartDatePicker = false },
+            onDismissRequest = {
+                dismissKeyboard()
+                showStartDatePicker = false
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        dismissKeyboard()
                         startPickerState.selectedDateMillis?.let { utcMillis ->
                             startDate = TimeUtils.utcPickerMillisToLocalMillis(utcMillis, startDate)
                         }
@@ -563,7 +575,10 @@ fun ExportRangeReportSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showStartDatePicker = false }) { Text("Hủy") }
+                TextButton(onClick = {
+                    dismissKeyboard()
+                    showStartDatePicker = false
+                }) { Text("Hủy") }
             }
         ) {
             DatePicker(
@@ -586,10 +601,14 @@ fun ExportRangeReportSheet(
         )
 
         DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
+            onDismissRequest = {
+                dismissKeyboard()
+                showEndDatePicker = false
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        dismissKeyboard()
                         endPickerState.selectedDateMillis?.let { utcMillis ->
                             endDate = TimeUtils.utcPickerMillisToLocalMillis(utcMillis, endDate)
                         }
@@ -601,7 +620,10 @@ fun ExportRangeReportSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) { Text("Hủy") }
+                TextButton(onClick = {
+                    dismissKeyboard()
+                    showEndDatePicker = false
+                }) { Text("Hủy") }
             }
         ) {
             DatePicker(

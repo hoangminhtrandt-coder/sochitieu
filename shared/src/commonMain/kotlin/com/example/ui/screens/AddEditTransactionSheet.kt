@@ -60,10 +60,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +103,8 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.util.TimeUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,8 +194,26 @@ fun AddEditTransactionSheet(
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
     val dismissKeyboard = rememberKeyboardDismisser()
+    val coroutineScope = rememberCoroutineScope()
     var amountFocused by remember { mutableStateOf(false) }
     var noteFocused by remember { mutableStateOf(false) }
+
+    val openDatePicker: () -> Unit = {
+        dismissKeyboard()
+        coroutineScope.launch {
+            delay(90)
+            dismissKeyboard()
+            showDatePickerDialog = true
+        }
+    }
+
+    LaunchedEffect(showDatePickerDialog) {
+        if (showDatePickerDialog) {
+            dismissKeyboard()
+            delay(120)
+            dismissKeyboard()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -461,10 +483,7 @@ fun AddEditTransactionSheet(
                 )
 
                 TextButton(
-                    onClick = {
-                        dismissKeyboard()
-                        showDatePickerDialog = true
-                    },
+                    onClick = openDatePicker,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.testTag("open_calendar_text_button")
                 ) {
@@ -529,10 +548,7 @@ fun AddEditTransactionSheet(
                 item {
                     FilterChip(
                         selected = isCustomDate,
-                        onClick = {
-                            dismissKeyboard()
-                            showDatePickerDialog = true
-                        },
+                        onClick = openDatePicker,
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
@@ -562,10 +578,7 @@ fun AddEditTransactionSheet(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        dismissKeyboard()
-                        showDatePickerDialog = true
-                    }
+                    .clickable(onClick = openDatePicker)
                     .testTag("selected_date_card"),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -710,7 +723,10 @@ fun AddEditTransactionSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { mediaPicker.launchCamera() },
+                                onClick = {
+                                    dismissKeyboard()
+                                    mediaPicker.launchCamera()
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -736,7 +752,10 @@ fun AddEditTransactionSheet(
                             }
 
                             OutlinedButton(
-                                onClick = { mediaPicker.launchGallery() },
+                                onClick = {
+                                    dismissKeyboard()
+                                    mediaPicker.launchGallery()
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -779,7 +798,10 @@ fun AddEditTransactionSheet(
                                 .fillMaxWidth()
                                 .height(160.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { showFullscreenInvoice = true }
+                                .clickable {
+                                    dismissKeyboard()
+                                    showFullscreenInvoice = true
+                                }
                                 .testTag("invoice_thumbnail_preview")
                         ) {
                             AsyncImage(
@@ -828,7 +850,10 @@ fun AddEditTransactionSheet(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(
-                                    onClick = { mediaPicker.launchCamera() },
+                                    onClick = {
+                                        dismissKeyboard()
+                                        mediaPicker.launchCamera()
+                                    },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.testTag("btn_retake_invoice_camera")
                                 ) {
@@ -843,7 +868,10 @@ fun AddEditTransactionSheet(
                                 }
 
                                 TextButton(
-                                    onClick = { mediaPicker.launchGallery() },
+                                    onClick = {
+                                        dismissKeyboard()
+                                        mediaPicker.launchGallery()
+                                    },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.testTag("btn_change_invoice_gallery")
                                 ) {
@@ -860,6 +888,7 @@ fun AddEditTransactionSheet(
 
                             IconButton(
                                 onClick = {
+                                    dismissKeyboard()
                                     invoiceStorage.deleteImageFile(selectedInvoiceUri)
                                     selectedInvoiceUri = null
                                 },
@@ -1014,10 +1043,14 @@ fun AddEditTransactionSheet(
         )
 
         DatePickerDialog(
-            onDismissRequest = { showDatePickerDialog = false },
+            onDismissRequest = {
+                dismissKeyboard()
+                showDatePickerDialog = false
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        dismissKeyboard()
                         datePickerState.selectedDateMillis?.let { utcMillis ->
                             selectedDate = TimeUtils.utcPickerMillisToLocalMillis(utcMillis, selectedDate)
                         }
@@ -1034,7 +1067,10 @@ fun AddEditTransactionSheet(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showDatePickerDialog = false },
+                    onClick = {
+                        dismissKeyboard()
+                        showDatePickerDialog = false
+                    },
                     modifier = Modifier.testTag("date_picker_dismiss_button")
                 ) {
                     Text(text = "Hủy")
