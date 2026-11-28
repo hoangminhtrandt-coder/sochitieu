@@ -18,18 +18,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.unit.dp
 import com.example.platform.LocalPlatformServices
+import com.example.platform.createPlatformImeOptions
 import com.example.ui.theme.EmeraldPrimary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * Returns a callback that clears Compose focus and forces the platform soft keyboard to hide
+ * Returns a stable callback that clears Compose focus and forces the platform soft keyboard to hide
  * (including UIKit responders inside iOS ModalBottomSheets and Dialogs).
  */
 @Composable
@@ -37,10 +46,62 @@ fun rememberKeyboardDismisser(): () -> Unit {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val platformServices = LocalPlatformServices.current
-    return {
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
-        platformServices.hideSystemKeyboard()
+    return remember(focusManager, keyboardController, platformServices) {
+        {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            platformServices.hideSystemKeyboard()
+        }
+    }
+}
+
+/**
+ * Provides platform-specific IME options (e.g. a native iOS "Xong" accessory toolbar above all keyboards).
+ */
+@Composable
+fun rememberPlatformImeOptions(
+    onDismissKeyboard: () -> Unit = rememberKeyboardDismisser()
+): PlatformImeOptions? {
+    val latestDismiss by rememberUpdatedState(onDismissKeyboard)
+    return remember {
+        createPlatformImeOptions { latestDismiss() }
+    }
+}
+
+/**
+ * Dismisses the active keyboard and lets UIKit finish resigning first responder before mutating overlays
+ * (closing/opening Dialogs, DatePickerDialogs, ModalBottomSheets, or native iOS controllers).
+ */
+@Composable
+fun rememberDismissAndRun(
+    onDismissKeyboard: () -> Unit = rememberKeyboardDismisser()
+): (action: () -> Unit) -> Unit {
+    val scope = rememberCoroutineScope()
+    val latestDismiss by rememberUpdatedState(onDismissKeyboard)
+    return remember(scope) {
+        { action ->
+            latestDismiss()
+            scope.launch {
+                delay(90)
+                latestDismiss()
+                action()
+            }
+        }
+    }
+}
+
+/**
+ * Ensures the soft keyboard is resigned whenever the enclosing sheet or dialog leaves composition.
+ */
+@Composable
+fun KeyboardAutoDismissEffect(
+    onDismissKeyboard: () -> Unit = rememberKeyboardDismisser()
+) {
+    val latestDismiss by rememberUpdatedState(onDismissKeyboard)
+    DisposableEffect(Unit) {
+        onDispose {
+            latestDismiss()
+        }
     }
 }
 

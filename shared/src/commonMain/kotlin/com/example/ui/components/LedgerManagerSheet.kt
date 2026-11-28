@@ -60,11 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -165,6 +165,8 @@ fun LedgerManagerSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dismissKeyboard = rememberKeyboardDismisser()
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
     var showCreateEditDialog by remember { mutableStateOf(false) }
     var ledgerToEdit by remember { mutableStateOf<LedgerEntity?>(null) }
     var ledgerToDelete by remember { mutableStateOf<LedgerEntity?>(null) }
@@ -174,18 +176,20 @@ fun LedgerManagerSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismissAndRun(onDismiss) },
         sheetState = sheetState,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.testTag("ledger_manager_sheet")
     ) {
+        KeyboardAutoDismissEffect(dismissKeyboard)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .dismissKeyboardOnTap(dismissKeyboard)
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             Row(
@@ -232,7 +236,7 @@ fun LedgerManagerSheet(
                 }
 
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = { dismissAndRun(onDismiss) },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("close_ledger_sheet_button")
@@ -526,6 +530,7 @@ fun LedgerManagerSheet(
 
             Button(
                 onClick = {
+                    dismissKeyboard()
                     ledgerToEdit = null
                     showCreateEditDialog = true
                 },
@@ -566,8 +571,9 @@ fun LedgerManagerSheet(
 
     ledgerToDelete?.let { target ->
         AlertDialog(
-            onDismissRequest = { ledgerToDelete = null },
+            onDismissRequest = { dismissAndRun { ledgerToDelete = null } },
             title = {
+                KeyboardAutoDismissEffect(dismissKeyboard)
                 Text(
                     text = "Xóa \"${target.name}\"?",
                     fontWeight = FontWeight.Bold
@@ -583,8 +589,10 @@ fun LedgerManagerSheet(
             confirmButton = {
                 Button(
                     onClick = {
-                        onDeleteLedger(target.id)
-                        ledgerToDelete = null
+                        dismissAndRun {
+                            onDeleteLedger(target.id)
+                            ledgerToDelete = null
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed),
                     shape = RoundedCornerShape(10.dp),
@@ -594,7 +602,7 @@ fun LedgerManagerSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { ledgerToDelete = null }) {
+                TextButton(onClick = { dismissAndRun { ledgerToDelete = null } }) {
                     Text("Hủy")
                 }
             }
@@ -635,20 +643,26 @@ fun CreateEditLedgerDialog(
         mutableStateOf(ledgerToEdit?.color ?: availableColors.first())
     }
     val dismissKeyboard = rememberKeyboardDismisser()
-    val focusManager = LocalFocusManager.current
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
+    val platformImeOptions = rememberPlatformImeOptions(dismissKeyboard)
+    val descriptionFocusRequester = remember { FocusRequester() }
     var nameFocused by remember { mutableStateOf(false) }
     var descFocused by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = {
-            dismissKeyboard()
-            onDismiss()
-        },
+        onDismissRequest = { dismissAndRun(onDismiss) },
         title = {
-            Text(
-                text = if (ledgerToEdit == null) "Tạo Sổ Chi Tiêu Mới" else "Chỉnh Sửa Sổ",
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dismissKeyboardOnTap(dismissKeyboard)
+            ) {
+                KeyboardAutoDismissEffect(dismissKeyboard)
+                Text(
+                    text = if (ledgerToEdit == null) "Tạo Sổ Chi Tiêu Mới" else "Chỉnh Sửa Sổ",
+                    fontWeight = FontWeight.Bold
+                )
+            }
         },
         text = {
             Column(
@@ -695,9 +709,12 @@ fun CreateEditLedgerDialog(
                     label = { Text("Tên sổ chi tiêu *") },
                     placeholder = { Text("Ví dụ: Sổ công việc, Sổ du lịch...") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Next,
+                        platformImeOptions = platformImeOptions
+                    ),
                     keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        onNext = { descriptionFocusRequester.requestFocus() }
                     ),
                     trailingIcon = { KeyboardDoneTrailingButton(nameFocused, dismissKeyboard) },
                     shape = RoundedCornerShape(12.dp),
@@ -713,12 +730,16 @@ fun CreateEditLedgerDialog(
                     label = { Text("Mô tả ngắn (không bắt buộc)") },
                     placeholder = { Text("Ví dụ: Chi phí công tác & tiếp khách") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Done,
+                        platformImeOptions = platformImeOptions
+                    ),
                     keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
                     trailingIcon = { KeyboardDoneTrailingButton(descFocused, dismissKeyboard) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(descriptionFocusRequester)
                         .onFocusChanged { descFocused = it.isFocused }
                         .testTag("ledger_description_input")
                 )
@@ -788,19 +809,27 @@ fun CreateEditLedgerDialog(
                         )
                     }
                 }
+
+                KeyboardDismissBar(
+                    visible = nameFocused || descFocused,
+                    onDismissKeyboard = dismissKeyboard
+                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    dismissKeyboard()
-                    onSave(
-                        ledgerToEdit?.id,
-                        nameText.trim(),
-                        descriptionText.trim(),
-                        selectedIcon,
-                        selectedColor
-                    )
+                    val trimmedName = nameText.trim()
+                    val trimmedDesc = descriptionText.trim()
+                    dismissAndRun {
+                        onSave(
+                            ledgerToEdit?.id,
+                            trimmedName,
+                            trimmedDesc,
+                            selectedIcon,
+                            selectedColor
+                        )
+                    }
                 },
                 enabled = nameText.trim().isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(selectedColor)),
@@ -819,10 +848,7 @@ fun CreateEditLedgerDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = {
-                    dismissKeyboard()
-                    onDismiss()
-                },
+                onClick = { dismissAndRun(onDismiss) },
                 modifier = Modifier.heightIn(min = 44.dp)
             ) {
                 Text("Hủy", maxLines = 1, softWrap = false)

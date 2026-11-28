@@ -53,11 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -73,11 +73,15 @@ import com.example.data.model.TransactionType
 import com.example.ui.components.AutoScaleText
 import com.example.ui.components.BudgetItemCard
 import com.example.ui.components.CategoryIconHelper
+import com.example.ui.components.KeyboardAutoDismissEffect
+import com.example.ui.components.KeyboardDismissBar
 import com.example.ui.components.KeyboardDoneTrailingButton
 import com.example.ui.components.LedgerManagerSheet
 import com.example.ui.components.LedgerSwitcherBadge
 import com.example.ui.components.dismissKeyboardOnTap
+import com.example.ui.components.rememberDismissAndRun
 import com.example.ui.components.rememberKeyboardDismisser
+import com.example.ui.components.rememberPlatformImeOptions
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
@@ -592,18 +596,24 @@ fun BudgetEditDialog(
 
     val presetAmounts = listOf(1000000L, 2000000L, 3000000L, 5000000L, 10000000L)
     val dismissKeyboard = rememberKeyboardDismisser()
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
+    val platformImeOptions = rememberPlatformImeOptions(dismissKeyboard)
     var limitFocused by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = {
-            dismissKeyboard()
-            onDismiss()
-        },
+        onDismissRequest = { dismissAndRun(onDismiss) },
         title = {
-            Text(
-                text = if (existingBudget == null) "Thêm Ngân Sách Danh Mục" else "Sửa Ngân Sách ${existingBudget.categoryName}",
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dismissKeyboardOnTap(dismissKeyboard)
+            ) {
+                KeyboardAutoDismissEffect(dismissKeyboard)
+                Text(
+                    text = if (existingBudget == null) "Thêm Ngân Sách Danh Mục" else "Sửa Ngân Sách ${existingBudget.categoryName}",
+                    fontWeight = FontWeight.Bold
+                )
+            }
         },
         text = {
             Column(
@@ -656,7 +666,8 @@ fun BudgetEditDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done
+                        imeAction = ImeAction.Done,
+                        platformImeOptions = platformImeOptions
                     ),
                     keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
                     trailingIcon = { KeyboardDoneTrailingButton(limitFocused, dismissKeyboard) },
@@ -698,15 +709,22 @@ fun BudgetEditDialog(
                         }
                     }
                 }
+
+                KeyboardDismissBar(
+                    visible = limitFocused,
+                    onDismissKeyboard = dismissKeyboard,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    dismissKeyboard()
                     val parsed = limitText.toDoubleOrNull() ?: 0.0
                     if (parsed > 0) {
-                        onSave(selectedCat.id, selectedCat.name, parsed)
+                        dismissAndRun { onSave(selectedCat.id, selectedCat.name, parsed) }
+                    } else {
+                        dismissKeyboard()
                     }
                 },
                 enabled = (limitText.toDoubleOrNull() ?: 0.0) > 0,
@@ -722,8 +740,7 @@ fun BudgetEditDialog(
                 if (existingBudget != null) {
                     TextButton(
                         onClick = {
-                            dismissKeyboard()
-                            onDelete(existingBudget.budgetId)
+                            dismissAndRun { onDelete(existingBudget.budgetId) }
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = ExpenseRed)
                     ) {
@@ -731,10 +748,7 @@ fun BudgetEditDialog(
                     }
                 }
                 TextButton(
-                    onClick = {
-                        dismissKeyboard()
-                        onDismiss()
-                    }
+                    onClick = { dismissAndRun(onDismiss) }
                 ) {
                     Text("Hủy")
                 }
@@ -785,20 +799,26 @@ fun CreateOrEditCategoryDialog(
         mutableStateOf(categoryToEdit?.color ?: availableColors.first())
     }
     val dismissKeyboard = rememberKeyboardDismisser()
-    val focusManager = LocalFocusManager.current
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
+    val platformImeOptions = rememberPlatformImeOptions(dismissKeyboard)
+    val budgetFocusRequester = remember { FocusRequester() }
     var nameFocused by remember { mutableStateOf(false) }
     var budgetFocused by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = {
-            dismissKeyboard()
-            onDismiss()
-        },
+        onDismissRequest = { dismissAndRun(onDismiss) },
         title = {
-            Text(
-                text = if (categoryToEdit == null) "Tạo Danh Mục Ngân Sách" else "Sửa Danh Mục: ${categoryToEdit.name}",
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dismissKeyboardOnTap(dismissKeyboard)
+            ) {
+                KeyboardAutoDismissEffect(dismissKeyboard)
+                Text(
+                    text = if (categoryToEdit == null) "Tạo Danh Mục Ngân Sách" else "Sửa Danh Mục: ${categoryToEdit.name}",
+                    fontWeight = FontWeight.Bold
+                )
+            }
         },
         text = {
             Column(
@@ -820,10 +840,11 @@ fun CreateOrEditCategoryDialog(
                     placeholder = { Text("Ví dụ: Nuôi thú cưng, Cà phê...") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        imeAction = if (selectedType == TransactionType.EXPENSE) ImeAction.Next else ImeAction.Done
+                        imeAction = if (selectedType == TransactionType.EXPENSE) ImeAction.Next else ImeAction.Done,
+                        platformImeOptions = platformImeOptions
                     ),
                     keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                        onNext = { budgetFocusRequester.requestFocus() },
                         onDone = { dismissKeyboard() }
                     ),
                     trailingIcon = { KeyboardDoneTrailingButton(nameFocused, dismissKeyboard) },
@@ -906,13 +927,15 @@ fun CreateOrEditCategoryDialog(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
+                            imeAction = ImeAction.Done,
+                            platformImeOptions = platformImeOptions
                         ),
                         keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
                         trailingIcon = { KeyboardDoneTrailingButton(budgetFocused, dismissKeyboard) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(budgetFocusRequester)
                             .onFocusChanged { budgetFocused = it.isFocused }
                             .testTag("custom_category_budget_input")
                     )
@@ -982,21 +1005,28 @@ fun CreateOrEditCategoryDialog(
                         )
                     }
                 }
+
+                KeyboardDismissBar(
+                    visible = nameFocused || budgetFocused,
+                    onDismissKeyboard = dismissKeyboard
+                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    dismissKeyboard()
+                    val trimmedName = nameText.trim()
                     val limit = budgetText.toDoubleOrNull() ?: 0.0
-                    onSave(
-                        categoryToEdit?.id,
-                        nameText.trim(),
-                        selectedType,
-                        selectedIcon,
-                        selectedColor,
-                        limit
-                    )
+                    dismissAndRun {
+                        onSave(
+                            categoryToEdit?.id,
+                            trimmedName,
+                            selectedType,
+                            selectedIcon,
+                            selectedColor,
+                            limit
+                        )
+                    }
                 },
                 enabled = nameText.trim().isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
@@ -1013,8 +1043,7 @@ fun CreateOrEditCategoryDialog(
                 if (categoryToEdit != null && !categoryToEdit.isDefault && onDelete != null) {
                     TextButton(
                         onClick = {
-                            dismissKeyboard()
-                            onDelete(categoryToEdit.id)
+                            dismissAndRun { onDelete(categoryToEdit.id) }
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = ExpenseRed),
                         modifier = Modifier
@@ -1025,10 +1054,7 @@ fun CreateOrEditCategoryDialog(
                     }
                 }
                 TextButton(
-                    onClick = {
-                        dismissKeyboard()
-                        onDismiss()
-                    },
+                    onClick = { dismissAndRun(onDismiss) },
                     modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                     Text("Hủy", maxLines = 1, softWrap = false)

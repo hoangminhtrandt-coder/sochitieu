@@ -2,6 +2,7 @@ package com.example.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.input.PlatformImeOptions
 import com.example.data.model.TransactionEntity
 
 interface KeyValueStore {
@@ -93,3 +94,5 @@ interface PlatformServices {
 val LocalPlatformServices = staticCompositionLocalOf<PlatformServices> {
     error("PlatformServices not provided")
 }
+
+expect fun createPlatformImeOptions(onDone: () -> Unit): PlatformImeOptions?

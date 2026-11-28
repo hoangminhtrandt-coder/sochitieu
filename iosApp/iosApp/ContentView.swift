@@ -12,6 +12,19 @@ struct ContentView: UIViewControllerRepresentable {
 }
 
 enum UIWindowHelper {
+    static func dismissKeyboard() {
+        let resign = {
+            if let windowScene = activeWindowScene() {
+                windowScene.windows.forEach { $0.endEditing(true) }
+            }
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        if Thread.isMainThread {
+            resign()
+        }
+        DispatchQueue.main.async(execute: resign)
+    }
+
     private static func activeWindowScene() -> UIWindowScene? {
         return UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -59,6 +72,7 @@ enum UIWindowHelper {
         configurePopover: ((UIViewController, UIViewController) -> Void)? = nil,
         onFailure: (() -> Void)? = nil
     ) {
+        dismissKeyboard()
         let attempt = {
             guard let presenter = topViewController(preferBaseWindow: preferBaseWindow) else {
                 if retries > 0 {

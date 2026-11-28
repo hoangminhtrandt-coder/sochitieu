@@ -50,6 +50,7 @@ import com.example.data.model.TransactionType
 import com.example.data.repository.FinanceRepository
 import com.example.platform.LocalPlatformServices
 import com.example.platform.PlatformServices
+import com.example.ui.components.rememberKeyboardDismisser
 import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
@@ -97,8 +98,15 @@ fun AppNavigation(
 ) {
     val currentUser by platformServices.authGateway.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = platformServices.authGateway.currentUser)
+    val dismissKeyboard = rememberKeyboardDismisser()
 
     val user = currentUser
+    LaunchedEffect(user) {
+        if (user == null) {
+            dismissKeyboard()
+        }
+    }
+
     if (user == null) {
         Box(modifier = Modifier.fillMaxSize()) {
             AuthScreen(
@@ -137,6 +145,13 @@ fun MainAppContainer(
     val platformServices = LocalPlatformServices.current
     val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val dismissKeyboard = rememberKeyboardDismisser()
+
+    LaunchedEffect(uiState.isAppLocked) {
+        if (uiState.isAppLocked) {
+            dismissKeyboard()
+        }
+    }
 
     var showAddSheet by remember { mutableStateOf(false) }
     var transactionToEdit by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -181,7 +196,10 @@ fun MainAppContainer(
                             val isSelected = uiState.activeTab == index
                             NavigationBarItem(
                                 selected = isSelected,
-                                onClick = { viewModel.setActiveTab(index) },
+                                onClick = {
+                                    dismissKeyboard()
+                                    viewModel.setActiveTab(index)
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (isSelected) icons.first else icons.second,
@@ -214,6 +232,7 @@ fun MainAppContainer(
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = {
+                        dismissKeyboard()
                         transactionToEdit = null
                         presetType = TransactionType.EXPENSE
                         showAddSheet = true

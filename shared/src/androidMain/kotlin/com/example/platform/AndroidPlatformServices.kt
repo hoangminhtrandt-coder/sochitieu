@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.data.model.TransactionEntity
@@ -373,3 +374,5 @@ class AndroidPlatformServices(
         AndroidFirestoreRemoteStore(db = db)
     }
 }
+
+actual fun createPlatformImeOptions(onDone: () -> Unit): PlatformImeOptions? = null

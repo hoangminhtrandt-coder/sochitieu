@@ -60,11 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -79,10 +79,14 @@ import com.example.sync.SyncState
 import com.example.ui.components.AutoScaleText
 import com.example.ui.components.CategoryIconHelper
 import com.example.ui.components.ExportRangeReportSheet
+import com.example.ui.components.KeyboardAutoDismissEffect
+import com.example.ui.components.KeyboardDismissBar
 import com.example.ui.components.KeyboardDoneTrailingButton
 import com.example.ui.components.LedgerManagerSheet
 import com.example.ui.components.dismissKeyboardOnTap
+import com.example.ui.components.rememberDismissAndRun
 import com.example.ui.components.rememberKeyboardDismisser
+import com.example.ui.components.rememberPlatformImeOptions
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.viewmodel.FinanceUiState
@@ -117,6 +121,8 @@ fun SettingsScreen(
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
     var showExportRangeSheet by remember { mutableStateOf(false) }
     var showLedgerManagerSheet by remember { mutableStateOf(false) }
+    val dismissKeyboard = rememberKeyboardDismisser()
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
 
     LazyColumn(
         modifier = modifier
@@ -852,17 +858,26 @@ fun SettingsScreen(
             is24Hour = true
         )
         AlertDialog(
-            onDismissRequest = { showTimePickerDialog = false },
+            onDismissRequest = { dismissAndRun { showTimePickerDialog = false } },
             title = {
-                Text(
-                    text = "Chọn giờ nhắc nhở",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .dismissKeyboardOnTap(dismissKeyboard)
+                ) {
+                    KeyboardAutoDismissEffect(dismissKeyboard)
+                    Text(
+                        text = "Chọn giờ nhắc nhở",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             },
             text = {
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .dismissKeyboardOnTap(dismissKeyboard),
                     contentAlignment = Alignment.Center
                 ) {
                     TimePicker(state = timePickerState)
@@ -875,10 +890,12 @@ fun SettingsScreen(
                         val m = timePickerState.minute
                         reminderTime = Pair(h, m)
                         reminderPrefs.setReminder(true, h, m)
-                        showTimePickerDialog = false
-                        feedback.showMessage(
-                            "Đã đổi giờ nhắc thành ${TimeUtils.formatTwoDigits(h)}:${TimeUtils.formatTwoDigits(m)}"
-                        )
+                        dismissAndRun {
+                            showTimePickerDialog = false
+                            feedback.showMessage(
+                                "Đã đổi giờ nhắc thành ${TimeUtils.formatTwoDigits(h)}:${TimeUtils.formatTwoDigits(m)}"
+                            )
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                 ) {
@@ -886,7 +903,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTimePickerDialog = false }) {
+                TextButton(onClick = { dismissAndRun { showTimePickerDialog = false } }) {
                     Text("Hủy")
                 }
             }
@@ -928,19 +945,29 @@ fun SettingsScreen(
         var pinInput by remember { mutableStateOf("") }
         var pinConfirm by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf<String?>(null) }
-        val dismissKeyboard = rememberKeyboardDismisser()
-        val focusManager = LocalFocusManager.current
+        val pinDismissKeyboard = rememberKeyboardDismisser()
+        val pinDismissAndRun = rememberDismissAndRun(pinDismissKeyboard)
+        val pinImeOptions = rememberPlatformImeOptions(pinDismissKeyboard)
+        val confirmPinFocusRequester = remember { FocusRequester() }
         var pinFocused by remember { mutableStateOf(false) }
         var confirmFocused by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = {
-                dismissKeyboard()
-                showPinDialog = false
+                pinDismissAndRun { showPinDialog = false }
             },
-            title = { Text("Thiết Lập Mã PIN 4 Số", fontWeight = FontWeight.Bold) },
+            title = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .dismissKeyboardOnTap(pinDismissKeyboard)
+                ) {
+                    KeyboardAutoDismissEffect(pinDismissKeyboard)
+                    Text("Thiết Lập Mã PIN 4 Số", fontWeight = FontWeight.Bold)
+                }
+            },
             text = {
-                Column(modifier = Modifier.dismissKeyboardOnTap(dismissKeyboard)) {
+                Column(modifier = Modifier.dismissKeyboardOnTap(pinDismissKeyboard)) {
                     Text(
                         text = "Nhập mã số gồm 4 chữ số để khóa và bảo vệ dữ liệu sổ chi tiêu.",
                         style = MaterialTheme.typography.bodySmall,
@@ -954,12 +981,13 @@ fun SettingsScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Next
+                            imeAction = ImeAction.Next,
+                            platformImeOptions = pinImeOptions
                         ),
                         keyboardActions = KeyboardActions(
-                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                            onNext = { confirmPinFocusRequester.requestFocus() }
                         ),
-                        trailingIcon = { KeyboardDoneTrailingButton(pinFocused, dismissKeyboard) },
+                        trailingIcon = { KeyboardDoneTrailingButton(pinFocused, pinDismissKeyboard) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -974,15 +1002,17 @@ fun SettingsScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Done
+                            imeAction = ImeAction.Done,
+                            platformImeOptions = pinImeOptions
                         ),
                         keyboardActions = KeyboardActions(
-                            onDone = { dismissKeyboard() }
+                            onDone = { pinDismissKeyboard() }
                         ),
-                        trailingIcon = { KeyboardDoneTrailingButton(confirmFocused, dismissKeyboard) },
+                        trailingIcon = { KeyboardDoneTrailingButton(confirmFocused, pinDismissKeyboard) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(confirmPinFocusRequester)
                             .onFocusChanged { confirmFocused = it.isFocused }
                             .testTag("pin_confirm_field")
                     )
@@ -991,22 +1021,32 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(text = errorMessage!!, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
                     }
+
+                    KeyboardDismissBar(
+                        visible = pinFocused || confirmFocused,
+                        onDismissKeyboard = pinDismissKeyboard,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        dismissKeyboard()
                         if (pinInput.length != 4) {
+                            pinDismissKeyboard()
                             errorMessage = "Mã PIN phải gồm đúng 4 chữ số."
                         } else if (pinInput != pinConfirm) {
+                            pinDismissKeyboard()
                             errorMessage = "Mã xác nhận không khớp."
                         } else {
-                            viewModel.setPinCode(pinInput)
-                            viewModel.setSecurityLock(true)
-                            isLockOn = true
-                            showPinDialog = false
-                            feedback.showMessage("Đã thiết lập mã PIN bảo mật thành công!")
+                            val savedPin = pinInput
+                            pinDismissAndRun {
+                                viewModel.setPinCode(savedPin)
+                                viewModel.setSecurityLock(true)
+                                isLockOn = true
+                                showPinDialog = false
+                                feedback.showMessage("Đã thiết lập mã PIN bảo mật thành công!")
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
@@ -1017,8 +1057,7 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        dismissKeyboard()
-                        showPinDialog = false
+                        pinDismissAndRun { showPinDialog = false }
                     }
                 ) { Text("Hủy") }
             }

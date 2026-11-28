@@ -65,7 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,10 +92,13 @@ import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.platform.LocalPlatformServices
 import com.example.platform.rememberMediaPickerController
+import com.example.ui.components.KeyboardAutoDismissEffect
 import com.example.ui.components.KeyboardDismissBar
 import com.example.ui.components.KeyboardDoneTrailingButton
 import com.example.ui.components.dismissKeyboardOnTap
+import com.example.ui.components.rememberDismissAndRun
 import com.example.ui.components.rememberKeyboardDismisser
+import com.example.ui.components.rememberPlatformImeOptions
 import com.example.ui.components.AutoScaleText
 import com.example.ui.components.CategoryIconHelper
 import com.example.ui.theme.EmeraldPrimary
@@ -104,7 +106,6 @@ import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
 import com.example.util.TimeUtils
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,17 +195,13 @@ fun AddEditTransactionSheet(
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
     val dismissKeyboard = rememberKeyboardDismisser()
-    val coroutineScope = rememberCoroutineScope()
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
+    val platformImeOptions = rememberPlatformImeOptions(dismissKeyboard)
     var amountFocused by remember { mutableStateOf(false) }
     var noteFocused by remember { mutableStateOf(false) }
 
     val openDatePicker: () -> Unit = {
-        dismissKeyboard()
-        coroutineScope.launch {
-            delay(90)
-            dismissKeyboard()
-            showDatePickerDialog = true
-        }
+        dismissAndRun { showDatePickerDialog = true }
     }
 
     LaunchedEffect(showDatePickerDialog) {
@@ -216,24 +213,22 @@ fun AddEditTransactionSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = {
-            dismissKeyboard()
-            onDismiss()
-        },
+        onDismissRequest = { dismissAndRun(onDismiss) },
         sheetState = sheetState,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.testTag("add_transaction_sheet")
     ) {
+        KeyboardAutoDismissEffect(dismissKeyboard)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
                 .dismissKeyboardOnTap(dismissKeyboard)
-                .padding(20.dp)
                 .verticalScroll(rememberScrollState())
+                .padding(20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -266,10 +261,7 @@ fun AddEditTransactionSheet(
                     }
                 }
                 IconButton(
-                    onClick = {
-                        dismissKeyboard()
-                        onDismiss()
-                    },
+                    onClick = { dismissAndRun(onDismiss) },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("close_sheet_button")
@@ -359,7 +351,8 @@ fun AddEditTransactionSheet(
                 ),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done
+                    imeAction = ImeAction.Done,
+                    platformImeOptions = platformImeOptions
                 ),
                 keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
                 trailingIcon = { KeyboardDoneTrailingButton(amountFocused, dismissKeyboard) },
@@ -651,7 +644,10 @@ fun AddEditTransactionSheet(
                 onValueChange = { noteText = it },
                 placeholder = { Text("Ví dụ: Cơm trưa với bạn bè, Mua sách...") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                    platformImeOptions = platformImeOptions
+                ),
                 keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
                 trailingIcon = { KeyboardDoneTrailingButton(noteFocused, dismissKeyboard) },
                 modifier = Modifier
@@ -724,8 +720,7 @@ fun AddEditTransactionSheet(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    dismissKeyboard()
-                                    mediaPicker.launchCamera()
+                                    dismissAndRun { mediaPicker.launchCamera() }
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -753,8 +748,7 @@ fun AddEditTransactionSheet(
 
                             OutlinedButton(
                                 onClick = {
-                                    dismissKeyboard()
-                                    mediaPicker.launchGallery()
+                                    dismissAndRun { mediaPicker.launchGallery() }
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -799,8 +793,7 @@ fun AddEditTransactionSheet(
                                 .height(160.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
-                                    dismissKeyboard()
-                                    showFullscreenInvoice = true
+                                    dismissAndRun { showFullscreenInvoice = true }
                                 }
                                 .testTag("invoice_thumbnail_preview")
                         ) {
@@ -851,8 +844,7 @@ fun AddEditTransactionSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(
                                     onClick = {
-                                        dismissKeyboard()
-                                        mediaPicker.launchCamera()
+                                        dismissAndRun { mediaPicker.launchCamera() }
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.testTag("btn_retake_invoice_camera")
@@ -869,8 +861,7 @@ fun AddEditTransactionSheet(
 
                                 TextButton(
                                     onClick = {
-                                        dismissKeyboard()
-                                        mediaPicker.launchGallery()
+                                        dismissAndRun { mediaPicker.launchGallery() }
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.testTag("btn_change_invoice_gallery")
@@ -920,9 +911,10 @@ fun AddEditTransactionSheet(
                 if (initialTransaction != null) {
                     OutlinedButton(
                         onClick = {
-                            dismissKeyboard()
-                            onDelete(initialTransaction.id)
-                            onDismiss()
+                            dismissAndRun {
+                                onDelete(initialTransaction.id)
+                                onDismiss()
+                            }
                         },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = ExpenseRed),
                         shape = RoundedCornerShape(12.dp),
@@ -936,23 +928,27 @@ fun AddEditTransactionSheet(
 
                 Button(
                     onClick = {
-                        dismissKeyboard()
                         val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
                         if (parsedAmount > 0) {
-                            onSave(
-                                initialTransaction?.id ?: 0L,
-                                selectedType,
-                                parsedAmount,
-                                selectedCategory.id,
-                                selectedCategory.name,
-                                selectedCategory.iconName,
-                                selectedCategory.color,
-                                selectedDate,
-                                noteText.trim(),
-                                selectedWallet,
-                                selectedInvoiceUri
-                            )
-                            onDismiss()
+                            val trimmedNote = noteText.trim()
+                            dismissAndRun {
+                                onSave(
+                                    initialTransaction?.id ?: 0L,
+                                    selectedType,
+                                    parsedAmount,
+                                    selectedCategory.id,
+                                    selectedCategory.name,
+                                    selectedCategory.iconName,
+                                    selectedCategory.color,
+                                    selectedDate,
+                                    trimmedNote,
+                                    selectedWallet,
+                                    selectedInvoiceUri
+                                )
+                                onDismiss()
+                            }
+                        } else {
+                            dismissKeyboard()
                         }
                     },
                     enabled = (amountText.toDoubleOrNull() ?: 0.0) > 0,
@@ -981,9 +977,10 @@ fun AddEditTransactionSheet(
 
     if (showFullscreenInvoice && selectedInvoiceUri != null) {
         Dialog(
-            onDismissRequest = { showFullscreenInvoice = false },
+            onDismissRequest = { dismissAndRun { showFullscreenInvoice = false } },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            KeyboardAutoDismissEffect(dismissKeyboard)
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1044,17 +1041,15 @@ fun AddEditTransactionSheet(
 
         DatePickerDialog(
             onDismissRequest = {
-                dismissKeyboard()
-                showDatePickerDialog = false
+                dismissAndRun { showDatePickerDialog = false }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        dismissKeyboard()
                         datePickerState.selectedDateMillis?.let { utcMillis ->
                             selectedDate = TimeUtils.utcPickerMillisToLocalMillis(utcMillis, selectedDate)
                         }
-                        showDatePickerDialog = false
+                        dismissAndRun { showDatePickerDialog = false }
                     },
                     modifier = Modifier.testTag("date_picker_confirm_button")
                 ) {
@@ -1068,8 +1063,7 @@ fun AddEditTransactionSheet(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        dismissKeyboard()
-                        showDatePickerDialog = false
+                        dismissAndRun { showDatePickerDialog = false }
                     },
                     modifier = Modifier.testTag("date_picker_dismiss_button")
                 ) {
@@ -1077,6 +1071,7 @@ fun AddEditTransactionSheet(
                 }
             }
         ) {
+            KeyboardAutoDismissEffect(dismissKeyboard)
             DatePicker(
                 state = datePickerState,
                 title = {

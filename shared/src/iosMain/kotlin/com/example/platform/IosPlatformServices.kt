@@ -2,6 +2,8 @@ package com.example.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.text.input.PlatformImeOptions
 import com.example.data.model.CategoryBudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.LedgerEntity
@@ -14,7 +16,9 @@ import com.example.sync.GoogleSignInResult
 import com.example.sync.budgetDocumentId
 import com.example.sync.sanitizeFirestoreId
 import com.example.util.TimeUtils
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,14 +26,22 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.suspendCancellableCoroutine
+import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSelectorFromString
+import platform.Foundation.NSThread
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIApplication
+import platform.UIKit.UIBarButtonItem
+import platform.UIKit.UIBarButtonItemStyle
+import platform.UIKit.UIBarButtonSystemItem
+import platform.UIKit.UIToolbar
+import platform.UIKit.UIViewAutoresizingFlexibleWidth
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.UIKit.endEditing
+import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import kotlin.coroutines.resume
@@ -455,6 +467,11 @@ class IosPlatformServices : PlatformServices {
                     (win as? UIWindow)?.endEditing(true)
                 }
             }
+            @Suppress("DEPRECATION")
+            app.windows.forEach { win ->
+                (win as? UIWindow)?.endEditing(true)
+            }
+            @Suppress("DEPRECATION")
             app.keyWindow?.endEditing(true)
             app.sendAction(
                 action = NSSelectorFromString("resignFirstResponder"),
@@ -463,9 +480,52 @@ class IosPlatformServices : PlatformServices {
                 forEvent = null
             )
         }
-        resignAll()
+        if (NSThread.isMainThread) {
+            resignAll()
+        }
         dispatch_async(dispatch_get_main_queue()) {
             resignAll()
         }
     }
 }
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private class KeyboardDoneTarget(
+    private val onDone: () -> Unit
+) : NSObject() {
+    @ObjCAction
+    fun onDoneTapped() {
+        onDone()
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private class KeyboardDoneToolbar(
+    onDone: () -> Unit
+) : UIToolbar(frame = CGRectMake(0.0, 0.0, 320.0, 44.0)) {
+    // Strongly retained because UIBarButtonItem.target is unowned in UIKit.
+    private val target = KeyboardDoneTarget(onDone)
+
+    init {
+        autoresizingMask = UIViewAutoresizingFlexibleWidth
+        val flex = UIBarButtonItem(
+            barButtonSystemItem = UIBarButtonSystemItem.UIBarButtonSystemItemFlexibleSpace,
+            target = null,
+            action = null
+        )
+        val done = UIBarButtonItem(
+            title = "Xong",
+            style = UIBarButtonItemStyle.UIBarButtonItemStyleDone,
+            target = target,
+            action = NSSelectorFromString("onDoneTapped")
+        )
+        setItems(listOf(flex, done), animated = false)
+        sizeToFit()
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun createPlatformImeOptions(onDone: () -> Unit): PlatformImeOptions? =
+    PlatformImeOptions {
+        inputAccessoryView(KeyboardDoneToolbar(onDone))
+    }

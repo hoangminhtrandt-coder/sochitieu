@@ -21,6 +21,9 @@ final class SwiftBiometricBridge: NSObject, IosBiometricDelegate {
         var authError: NSError?
 
         if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) {
+            DispatchQueue.main.async {
+                UIWindowHelper.dismissKeyboard()
+            }
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: subtitle) { success, error in
                 DispatchQueue.main.async {
                     if success {

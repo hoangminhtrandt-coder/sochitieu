@@ -93,6 +93,7 @@ fun ExportRangeReportSheet(
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     val dismissKeyboard = rememberKeyboardDismisser()
+    val dismissAndRun = rememberDismissAndRun(dismissKeyboard)
 
     LaunchedEffect(showStartDatePicker, showEndDatePicker) {
         if (showStartDatePicker || showEndDatePicker) {
@@ -128,18 +129,20 @@ fun ExportRangeReportSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismissAndRun(onDismiss) },
         sheetState = sheetState,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.testTag("export_range_report_sheet")
     ) {
+        KeyboardAutoDismissEffect(dismissKeyboard)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .dismissKeyboardOnTap(dismissKeyboard)
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState())
         ) {
@@ -187,7 +190,7 @@ fun ExportRangeReportSheet(
                 }
 
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = { dismissAndRun(onDismiss) },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("close_export_sheet_button")
@@ -294,7 +297,7 @@ fun ExportRangeReportSheet(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { showStartDatePicker = true }
+                        .clickable { dismissAndRun { showStartDatePicker = true } }
                         .testTag("export_start_date_card"),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -339,7 +342,7 @@ fun ExportRangeReportSheet(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { showEndDatePicker = true }
+                        .clickable { dismissAndRun { showEndDatePicker = true } }
                         .testTag("export_end_date_card"),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -492,8 +495,10 @@ fun ExportRangeReportSheet(
                 Button(
                     onClick = {
                         val (s, e) = normalizedRange
-                        onDismiss()
-                        onExportPdf(s, e)
+                        dismissAndRun {
+                            onDismiss()
+                            onExportPdf(s, e)
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed),
                     shape = RoundedCornerShape(14.dp),
@@ -521,8 +526,10 @@ fun ExportRangeReportSheet(
                 Button(
                     onClick = {
                         val (s, e) = normalizedRange
-                        onDismiss()
-                        onExportExcel(s, e)
+                        dismissAndRun {
+                            onDismiss()
+                            onExportExcel(s, e)
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(14.dp),
@@ -557,17 +564,15 @@ fun ExportRangeReportSheet(
 
         DatePickerDialog(
             onDismissRequest = {
-                dismissKeyboard()
-                showStartDatePicker = false
+                dismissAndRun { showStartDatePicker = false }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        dismissKeyboard()
                         startPickerState.selectedDateMillis?.let { utcMillis ->
                             startDate = TimeUtils.utcPickerMillisToLocalMillis(utcMillis, startDate)
                         }
-                        showStartDatePicker = false
+                        dismissAndRun { showStartDatePicker = false }
                     },
                     modifier = Modifier.testTag("start_date_picker_confirm")
                 ) {
@@ -576,11 +581,11 @@ fun ExportRangeReportSheet(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    dismissKeyboard()
-                    showStartDatePicker = false
+                    dismissAndRun { showStartDatePicker = false }
                 }) { Text("Hủy") }
             }
         ) {
+            KeyboardAutoDismissEffect(dismissKeyboard)
             DatePicker(
                 state = startPickerState,
                 title = {
@@ -602,17 +607,15 @@ fun ExportRangeReportSheet(
 
         DatePickerDialog(
             onDismissRequest = {
-                dismissKeyboard()
-                showEndDatePicker = false
+                dismissAndRun { showEndDatePicker = false }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        dismissKeyboard()
                         endPickerState.selectedDateMillis?.let { utcMillis ->
                             endDate = TimeUtils.utcPickerMillisToLocalMillis(utcMillis, endDate)
                         }
-                        showEndDatePicker = false
+                        dismissAndRun { showEndDatePicker = false }
                     },
                     modifier = Modifier.testTag("end_date_picker_confirm")
                 ) {
@@ -621,11 +624,11 @@ fun ExportRangeReportSheet(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    dismissKeyboard()
-                    showEndDatePicker = false
+                    dismissAndRun { showEndDatePicker = false }
                 }) { Text("Hủy") }
             }
         ) {
+            KeyboardAutoDismissEffect(dismissKeyboard)
             DatePicker(
                 state = endPickerState,
                 title = {
