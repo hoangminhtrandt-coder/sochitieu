@@ -116,13 +116,14 @@ fun BudgetScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        AutoScaleText(
                             text = "Hạn Mức Ngân Sách",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
+                            minFontSize = 18.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = "Sổ: ${uiState.activeLedger.name}",
@@ -137,7 +138,7 @@ fun BudgetScreen(
                         activeLedger = uiState.activeLedger,
                         ledgerCount = uiState.ledgers.size,
                         onClick = { showLedgerManagerSheet = true },
-                        modifier = Modifier.widthIn(max = 155.dp)
+                        modifier = Modifier.widthIn(max = 180.dp)
                     )
                 }
             }

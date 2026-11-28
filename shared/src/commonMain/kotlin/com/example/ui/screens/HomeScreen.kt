@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -688,7 +689,8 @@ fun HomeScreen(
                         .clickable { onNavigateToBudgets() },
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (alerts.any { it.isExceeded }) ExpenseRed.copy(alpha = 0.1f) else WarningOrange.copy(alpha = 0.1f)
+                        containerColor = (if (alerts.any { it.isExceeded }) ExpenseRed.copy(alpha = 0.1f) else WarningOrange.copy(alpha = 0.1f))
+                            .compositeOver(MaterialTheme.colorScheme.surface)
                     )
                 ) {
                     Row(

@@ -65,6 +65,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,21 +89,22 @@ fun LedgerSwitcherBadge(
     modifier: Modifier = Modifier
 ) {
     val accentColor = Color(activeLedger.color)
+    val badgeBg = accentColor.copy(alpha = 0.12f).compositeOver(MaterialTheme.colorScheme.surface)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = accentColor.copy(alpha = 0.12f),
+        color = badgeBg,
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
         modifier = modifier
-            .heightIn(min = 42.dp)
+            .heightIn(min = 40.dp)
             .testTag("ledger_switcher_badge")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(22.dp),
                 shape = RoundedCornerShape(7.dp),
                 color = accentColor
             ) {
@@ -111,25 +113,26 @@ fun LedgerSwitcherBadge(
                         imageVector = CategoryIconHelper.getIcon(activeLedger.iconName),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = activeLedger.name,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
             if (ledgerCount > 1) {
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Surface(
                     shape = CircleShape,
-                    color = accentColor.copy(alpha = 0.2f)
+                    color = accentColor.copy(alpha = 0.2f).compositeOver(badgeBg)
                 ) {
                     Text(
                         text = "$ledgerCount",
@@ -138,16 +141,16 @@ fun LedgerSwitcherBadge(
                         color = accentColor,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = "Chuyển sổ chi tiêu",
                 tint = accentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
         }
     }
@@ -319,6 +322,11 @@ fun LedgerManagerSheet(
                     val isSelected = ledger.id == activeLedgerId
                     val summary = ledgerSummaries[ledger.id] ?: LedgerSummary(ledger.id)
                     val ledgerColor = Color(ledger.color)
+                    val cardBg = if (isSelected) {
+                        ledgerColor.copy(alpha = 0.08f).compositeOver(MaterialTheme.colorScheme.surface)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    }
 
                     Card(
                         onClick = {
@@ -326,18 +334,12 @@ fun LedgerManagerSheet(
                             onDismiss()
                         },
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) {
-                                ledgerColor.copy(alpha = 0.08f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            }
-                        ),
+                        colors = CardDefaults.cardColors(containerColor = cardBg),
                         border = BorderStroke(
                             width = if (isSelected) 1.8.dp else 1.dp,
                             color = if (isSelected) ledgerColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                         ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 2.dp else 0.5.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ledger_card_${ledger.id}")
