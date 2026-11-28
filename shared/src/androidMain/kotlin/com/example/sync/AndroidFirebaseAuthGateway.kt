@@ -39,7 +39,11 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 private const val TAG = "AndroidAuthGateway"
-private const val BUNDLED_GOOGLE_SERVICES_SHA1 = "28:DD:FB:EB:22:2B:EA:A2:13:C5:D2:00:27:9A:09:0A:8A:69:AE:3B"
+private val KNOWN_ANDROID_SHA1S = setOf(
+    "28:DD:FB:EB:22:2B:EA:A2:13:C5:D2:00:27:9A:09:0A:8A:69:AE:3B",
+    "CD:2C:00:D9:3A:74:FB:38:8E:90:CA:96:27:13:78:02:96:99:D1:85",
+    "70:C8:B2:FD:70:73:F0:7E:C7:97:9E:EB:C6:2E:0E:73:52:8C:1E:F4"
+)
 
 fun FirebaseUser.toAuthUser(): AuthUser {
     val resolvedName = displayName?.takeIf { it.isNotBlank() }
@@ -167,7 +171,7 @@ class AndroidFirebaseAuthGateway(
                 rawMessage.contains("16:") ||
                 rawMessage.contains("10:") ||
                 rawMessage.contains("blocked", ignoreCase = true)
-            if (looksLikeBackendError || (sha1 != null && !sha1.equals(BUNDLED_GOOGLE_SERVICES_SHA1, ignoreCase = true))) {
+            if (looksLikeBackendError || (sha1 != null && KNOWN_ANDROID_SHA1S.none { it.equals(sha1, ignoreCase = true) })) {
                 val shaHint = sha1?.let { "\n• SHA-1 bản APK hiện tại: $it" }.orEmpty()
                 GoogleSignInResult.Error(
                     "Google đã từ chối hoặc hủy phiên đăng nhập (thường do SHA-1 của bản APK chưa được thêm vào Firebase Console -> Project Settings -> Android app ${appContext.packageName}).$shaHint"
