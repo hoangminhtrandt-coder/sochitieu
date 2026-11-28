@@ -144,7 +144,11 @@ actual fun rememberMediaPickerController(
             val (uri, file) = InvoiceImageHelper.createTempPictureUri(context)
             tempCameraUri = uri
             tempCameraFilePath = file.absolutePath
-            takePictureLauncher.launch(uri)
+            try {
+                takePictureLauncher.launch(uri)
+            } catch (_: Exception) {
+                onError("Thiết bị không hỗ trợ mở máy ảnh.")
+            }
         } else {
             onError("Cần cấp quyền máy ảnh để chụp hoá đơn")
         }
@@ -174,16 +178,24 @@ actual fun rememberMediaPickerController(
                     val (uri, file) = InvoiceImageHelper.createTempPictureUri(context)
                     tempCameraUri = uri
                     tempCameraFilePath = file.absolutePath
-                    takePictureLauncher.launch(uri)
+                    try {
+                        takePictureLauncher.launch(uri)
+                    } catch (_: Exception) {
+                        onError("Thiết bị không hỗ trợ mở máy ảnh.")
+                    }
                 } else {
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             }
 
             override fun launchGallery() {
-                pickMediaLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+                try {
+                    pickMediaLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                } catch (_: Exception) {
+                    onError("Không thể mở thư viện ảnh trên thiết bị này.")
+                }
             }
         }
     }
@@ -213,23 +225,40 @@ class AndroidReminderScheduler(
             }
         }
 
-        try {
+        val scheduleFallbackAlarm = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pendingIntent
+                )
+            } else {
+                alarmManager.set(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pendingIntent
+                )
+            }
+        }
+
+        try {
+            val canScheduleExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canScheduleExact) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     calendar.timeInMillis,
                     pendingIntent
                 )
             } else {
-                alarmManager.setRepeating(
-                    AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
-                    AlarmManager.INTERVAL_DAY,
-                    pendingIntent
-                )
+                scheduleFallbackAlarm()
             }
         } catch (_: SecurityException) {
-            // Exact alarm permission might not be granted on some Android versions
+            try {
+                scheduleFallbackAlarm()
+            } catch (_: Exception) {
+                // Ignore if device blocks background alarms completely
+            }
         }
     }
 
@@ -269,8 +298,7 @@ class AndroidReportShareExporter(private val context: Context) : ReportShareExpo
     ): Boolean {
         val file = PdfReportExporter.exportMonthlyReport(context, month, year, transactions, ledgerName)
             ?: return false
-        PdfReportExporter.sharePdf(context, file)
-        return true
+        return PdfReportExporter.sharePdf(context, file)
     }
 
     override fun exportAndShareCustomRangePdf(
@@ -281,8 +309,7 @@ class AndroidReportShareExporter(private val context: Context) : ReportShareExpo
     ): Boolean {
         val file = PdfReportExporter.exportCustomRangeReport(context, startDate, endDate, transactions, ledgerName)
             ?: return false
-        PdfReportExporter.sharePdf(context, file)
-        return true
+        return PdfReportExporter.sharePdf(context, file)
     }
 
     override fun exportAndShareExcel(
@@ -291,8 +318,7 @@ class AndroidReportShareExporter(private val context: Context) : ReportShareExpo
     ): Boolean {
         val file = ExcelReportExporter.exportToExcel(context, periodTitle, transactions)
             ?: return false
-        ExcelReportExporter.shareExcel(context, file)
-        return true
+        return ExcelReportExporter.shareExcel(context, file)
     }
 }
 

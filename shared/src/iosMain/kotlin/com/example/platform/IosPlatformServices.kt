@@ -27,11 +27,13 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.CoreGraphics.CGRectMake
+import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSThread
 import platform.Foundation.NSUserDefaults
+import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIApplication
 import platform.UIKit.UIBarButtonItem
 import platform.UIKit.UIBarButtonItemStyle
@@ -218,21 +220,47 @@ class IosReportShareExporter : ReportShareExporter {
 
 class IosInvoiceStorage : InvoiceStorage {
     @OptIn(ExperimentalForeignApi::class)
+    private fun currentDocumentsPath(): String? {
+        return NSFileManager.defaultManager.URLForDirectory(
+            directory = NSDocumentDirectory,
+            inDomain = NSUserDomainMask,
+            appropriateForURL = null,
+            create = false,
+            error = null
+        )?.path
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun resolveLocalPath(filePath: String): String {
+        val normalized = filePath.removePrefix("file://")
+        val fm = NSFileManager.defaultManager
+        if (fm.fileExistsAtPath(normalized)) {
+            return normalized
+        }
+        // Handle iOS app container UUID changes across reinstalls/Sideloadly refreshes
+        val docsDir = currentDocumentsPath() ?: return normalized
+        val documentsMarker = "/Documents/"
+        val relativePath = when {
+            normalized.contains(documentsMarker) -> normalized.substringAfter(documentsMarker)
+            !normalized.startsWith("/") -> normalized
+            else -> return normalized
+        }
+        return "$docsDir/$relativePath"
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
     override fun deleteImageFile(filePath: String?) {
         if (filePath.isNullOrBlank()) return
-        val normalized = filePath.removePrefix("file://")
-        NSFileManager.defaultManager.removeItemAtPath(normalized, null)
+        if (filePath.startsWith("http://") || filePath.startsWith("https://")) return
+        val resolved = resolveLocalPath(filePath)
+        NSFileManager.defaultManager.removeItemAtPath(resolved, null)
     }
 
     override fun resolveImageModel(filePath: String): Any {
-        return if (filePath.startsWith("http://") ||
-            filePath.startsWith("https://") ||
-            filePath.startsWith("file://")
-        ) {
-            filePath
-        } else {
-            "file://$filePath"
+        if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
+            return filePath
         }
+        return "file://${resolveLocalPath(filePath)}"
     }
 }
 

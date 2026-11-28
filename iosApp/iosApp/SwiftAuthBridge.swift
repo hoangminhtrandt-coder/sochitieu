@@ -24,7 +24,14 @@ final class SwiftAuthBridge: NSObject, IosAuthDelegate {
 
     func observeAuthState(onChange: @escaping (AuthUser?) -> Void) -> () -> Void {
         let handle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
-            onChange(self?.toAuthUser(user))
+            let mapped = self?.toAuthUser(user)
+            if Thread.isMainThread {
+                onChange(mapped)
+            } else {
+                DispatchQueue.main.async {
+                    onChange(mapped)
+                }
+            }
         }
         return {
             Auth.auth().removeStateDidChangeListener(handle)
